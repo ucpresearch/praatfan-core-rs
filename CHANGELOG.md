@@ -3,13 +3,34 @@
 Notable changes to `praatfan-core-rs` (the crate) and `praatfan_gpl` (its
 Python bindings).
 
-## [0.1.17-rc2] - 2026-11-19
+## [0.1.17] - 2026-12-02
 
-Release candidate: a GitHub pre-release, not on PyPI. The final 0.1.17 is
-planned for 2026-11-29. Includes everything in 0.1.17-rc1 below.
+Released after two release candidates (0.1.17-rc1, a tag only, and
+0.1.17-rc2, a GitHub pre-release). The Python/WASM APIs gain one option
+(exact MP3 timing); everything else that decoded or analysed before gives
+the same output, except Ogg Vorbis length and the browser-WASM long-sound
+case below.
 
 ### Fixed
 
+- **NIST SPHERE files named `.wav`** (TIMIT and other LDC corpora) failed
+  in `Sound.from_file` / `from_file_channels` with `Ill-formed WAVE file:
+  no RIFF tag found`: hound's error was returned before the desphere
+  fallback ran. They now decode; a `.wav` that is neither RIFF nor SPHERE
+  still reports hound's error. `.sph` files and in-memory decoding were
+  not affected.
+- **Web demo file picker** now offers SPHERE files (`.sph`, `.nist`,
+  `.wv1`, `.wv2`); `accept="audio/*"` hid them. Drag and drop already
+  worked.
+- **Long sounds in the browser WASM build**: resampling, and so formant
+  analysis, crashed past about 2^26 samples (~25 min at 44.1 kHz) with a
+  "capacity overflow" panic, because the whole-sound FFT low-pass did not fit
+  in wasm32 memory. The browser build now falls back to a chunked low-pass
+  only when the whole-sound one cannot be allocated: sounds that worked keep
+  exactly their output, longer ones (tested to 1 h at 48 kHz) work and differ
+  from Praat by under one 16-bit LSB (DIVERGENCES.md §9). Native builds and
+  the embedded-V8 bundle are unchanged. New features: core
+  `chunked-lowpass`, enabled by the wasm crate's defaults.
 - **Ogg Vorbis decodes are no longer too long.** The end padding recorded
   in the stream was kept (128 samples on the test fixture); it is now
   trimmed, so the length matches the original recording. Timestamps do not
@@ -32,31 +53,6 @@ planned for 2026-11-29. Includes everything in 0.1.17-rc1 below.
   `Sound.from_bytes_channels_with(bytes, ext, true)` (WASM). The default
   output is unchanged for MP3, WAV, FLAC and SPHERE (verified bit for bit
   on all fixtures). The pipe keeps the default (DIVERGENCES.md §10).
-
-## [0.1.17-rc1] - 2026-11-18
-
-Release candidate, tagged only (no GitHub release, not on PyPI).
-
-### Fixed
-
-- **NIST SPHERE files named `.wav`** (TIMIT and other LDC corpora) failed
-  in `Sound.from_file` / `from_file_channels` with `Ill-formed WAVE file:
-  no RIFF tag found`: hound's error was returned before the desphere
-  fallback ran. They now decode; a `.wav` that is neither RIFF nor SPHERE
-  still reports hound's error. `.sph` files and in-memory decoding were
-  not affected.
-- **Web demo file picker** now offers SPHERE files (`.sph`, `.nist`,
-  `.wv1`, `.wv2`); `accept="audio/*"` hid them. Drag and drop already
-  worked.
-- **Long sounds in the browser WASM build**: resampling, and so formant
-  analysis, crashed past about 2^26 samples (~25 min at 44.1 kHz) with a
-  "capacity overflow" panic, because the whole-sound FFT low-pass did not fit
-  in wasm32 memory. The browser build now falls back to a chunked low-pass
-  only when the whole-sound one cannot be allocated: sounds that worked keep
-  exactly their output, longer ones (tested to 1 h at 48 kHz) work and differ
-  from Praat by under one 16-bit LSB (DIVERGENCES.md §9). Native builds and
-  the embedded-V8 bundle are unchanged. New features: core
-  `chunked-lowpass`, enabled by the wasm crate's defaults.
 
 ## [0.1.16] - 2026-11-08
 

@@ -345,7 +345,7 @@ decision, 2026-11-01). The query helpers that used to differ (Intensity and
 Harmonicity mean/min/max, Harmonicity point queries, Sound value at time,
 pre-emphasis normalization) follow Praat since 0.1.15.
 
-## 9. Long sounds in the browser WASM build (0.1.17-rc1)
+## 9. Long sounds in the browser WASM build (0.1.17)
 
 Praat's `Sound_resample` low-passes the whole sound with one FFT. In wasm32
 the buffers for that FFT stop fitting at about 2^26 samples (the exact point
@@ -362,7 +362,7 @@ speech and on harmonics + white noise 37 dB down, under one 16-bit LSB).
 Native builds and the embedded-V8 bundle always use the whole-sound filter
 (user decision, 2026-11-18).
 
-## 10. MP3 encoder delay (0.1.17-rc2)
+## 10. MP3 encoder delay (0.1.17)
 
 An MP3 stream starts with the encoder's delay and ends with padding: an
 ffmpeg/LAME encode of a 39168-sample recording at 24 kHz decodes to 40320

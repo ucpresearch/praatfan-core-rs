@@ -335,14 +335,6 @@ export class Sound {
      */
     to_intensity(min_pitch: number, time_step: number): Intensity;
     /**
-     * Compute pitch contour
-     *
-     * @param time_step - Time between analysis frames (0.0 for automatic)
-     * @param pitch_floor - Minimum pitch (Hz), typically 75
-     * @param pitch_ceiling - Maximum pitch (Hz), typically 600
-     */
-    to_pitch(time_step: number, pitch_floor: number, pitch_ceiling: number): Pitch;
-    /**
      * Compute pitch contour using the cross-correlation (FCC) method
      *
      * Equivalent to Praat's "Sound: To Pitch (cc)". Same Viterbi path-finder
@@ -353,6 +345,14 @@ export class Sound {
      * @param pitch_ceiling - Maximum pitch (Hz), typically 600
      */
     to_pitch_cc(time_step: number, pitch_floor: number, pitch_ceiling: number): Pitch;
+    /**
+     * Compute pitch contour
+     *
+     * @param time_step - Time between analysis frames (0.0 for automatic)
+     * @param pitch_floor - Minimum pitch (Hz), typically 75
+     * @param pitch_ceiling - Maximum pitch (Hz), typically 600
+     */
+    to_pitch(time_step: number, pitch_floor: number, pitch_ceiling: number): Pitch;
     /**
      * Compute spectrogram
      *

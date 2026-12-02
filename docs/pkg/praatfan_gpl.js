@@ -918,21 +918,6 @@ export class Sound {
         return Intensity.__wrap(ret);
     }
     /**
-     * Compute pitch contour
-     *
-     * @param time_step - Time between analysis frames (0.0 for automatic)
-     * @param pitch_floor - Minimum pitch (Hz), typically 75
-     * @param pitch_ceiling - Maximum pitch (Hz), typically 600
-     * @param {number} time_step
-     * @param {number} pitch_floor
-     * @param {number} pitch_ceiling
-     * @returns {Pitch}
-     */
-    to_pitch(time_step, pitch_floor, pitch_ceiling) {
-        const ret = wasm.sound_to_pitch(this.__wbg_ptr, time_step, pitch_floor, pitch_ceiling);
-        return Pitch.__wrap(ret);
-    }
-    /**
      * Compute pitch contour using the cross-correlation (FCC) method
      *
      * Equivalent to Praat's "Sound: To Pitch (cc)". Same Viterbi path-finder
@@ -948,6 +933,21 @@ export class Sound {
      */
     to_pitch_cc(time_step, pitch_floor, pitch_ceiling) {
         const ret = wasm.sound_to_pitch_cc(this.__wbg_ptr, time_step, pitch_floor, pitch_ceiling);
+        return Pitch.__wrap(ret);
+    }
+    /**
+     * Compute pitch contour
+     *
+     * @param time_step - Time between analysis frames (0.0 for automatic)
+     * @param pitch_floor - Minimum pitch (Hz), typically 75
+     * @param pitch_ceiling - Maximum pitch (Hz), typically 600
+     * @param {number} time_step
+     * @param {number} pitch_floor
+     * @param {number} pitch_ceiling
+     * @returns {Pitch}
+     */
+    to_pitch(time_step, pitch_floor, pitch_ceiling) {
+        const ret = wasm.sound_to_pitch(this.__wbg_ptr, time_step, pitch_floor, pitch_ceiling);
         return Pitch.__wrap(ret);
     }
     /**
