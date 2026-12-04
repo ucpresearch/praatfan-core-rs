@@ -3,6 +3,20 @@
 Notable changes to `praatfan-core-rs` (the crate) and `praatfan_gpl` (its
 Python bindings).
 
+## [Unreleased]
+
+### Added
+
+- **Pipe analysis `sound`**: returns the decoded mono samples every other
+  analysis in the request sees (`samples_b64`, `f64le` bit-exact or
+  `f32le`), optionally only those whose centre time is within
+  `start_time`/`end_time`, with `sample_rate`, `n_samples`, `first_sample`
+  and `x1`. Same interface as praatfan-core-clean's `docs/pipe-sound.md`,
+  so R can fetch the Sound through either engine; works in the pipe binary
+  and the WASM/V8 bundles alike. Byte-identical to the clean engine on WAV,
+  FLAC, Ogg and SPHERE; MP3 differs by the encoder delay (DIVERGENCES.md
+  §10).
+
 ## [0.1.17] - 2026-12-02
 
 Released after two release candidates (0.1.17-rc1, a tag only, and

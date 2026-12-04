@@ -168,7 +168,9 @@ The wire protocol is identical to `praatfan-open-pipe` from the MIT-licensed
 callers can swap the two binaries without changing their workflow. Output
 values differ slightly, because this crate is the Praat-bit-accurate engine.
 For `spectrogram`, only the response shape is shared. The clean engine is a
-plain STFT, so its grid and values differ by design.
+plain STFT, so its grid and values differ by design. For `sound`, both
+engines return the same samples, except for MP3: the clean engine trims the
+encoder delay, and this one keeps it by default for Praat compatibility.
 
 ### Build from Source
 
@@ -373,7 +375,10 @@ echo '{"wav_path":"audio.wav","analyses":[
 
 Analysis types: `pitch_ac`, `pitch_cc`, `formant_burg`, `intensity`,
 `harmonicity_ac`, `harmonicity_cc`, `spectral_moments`, `band_energy`,
-`spectrogram`. A `spectrogram` result returns its power matrix as base64
+`spectrogram`, `sound`. A `sound` result returns the decoded samples the
+other analyses see (`samples_b64`, mono, `f64le` or `f32le`), optionally
+limited to `start_time`/`end_time`, with `first_sample` and `x1` locating
+them. A `spectrogram` result returns its power matrix as base64
 (`power_b64`; `n_times × n_freqs` little-endian `f64le` or `f32le` values,
 time-major, linear Pa²/Hz) along with the `times` and `freqs` arrays. Use
 `f32le` and/or `start_time`/`end_time` for long files: the default settings

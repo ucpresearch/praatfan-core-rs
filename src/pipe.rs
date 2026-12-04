@@ -25,6 +25,10 @@
 //! Unknown analysis types and unknown parameter keys are hard errors — a
 //! typo'd knob must not silently run with defaults.
 //!
+//! `{"type": "sound"}` returns the decoded mono samples themselves
+//! (`samples_b64`, `first_sample`, `x1`; optional `dtype`, `start_time`,
+//! `end_time`), as specified in praatfan-core-clean's `docs/pipe-sound.md`.
+//!
 //! The same request text can also be run against in-memory audio
 //! ([`handle_request_bytes`], [`handle_request_samples`]); the WASM bundle
 //! exposes those. Responses may carry `"warnings": [...]`, omitted when empty.
@@ -173,6 +177,19 @@ struct SpectrogramParams {
     end_time: Option<f64>,
 }
 
+/// The decoded samples (`docs/pipe-sound.md` in praatfan-core-clean).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SoundParams {
+    #[serde(default = "d_f64le")]
+    dtype: String,
+    /// Keep samples whose centre time `(i + 0.5) / sample_rate` is in range.
+    #[serde(default)]
+    start_time: Option<f64>,
+    #[serde(default)]
+    end_time: Option<f64>,
+}
+
 fn d_75() -> f64 { 75.0 }
 fn d_100() -> f64 { 100.0 }
 fn d_600() -> f64 { 600.0 }
@@ -256,6 +273,20 @@ struct SpectrogramResult {
     /// Base64 of `n_times * n_freqs` little-endian values, element
     /// `t * n_freqs + f`; linear power (Pa²/Hz).
     power_b64: String,
+}
+
+#[derive(Serialize)]
+struct SoundResult {
+    r#type: &'static str,
+    sample_rate: f64,
+    n_samples: usize,
+    /// 0-based index of the first returned sample in the whole sound.
+    first_sample: usize,
+    /// Centre time of that sample: `(first_sample + 0.5) / sample_rate`.
+    x1: f64,
+    dtype: &'static str,
+    /// Base64 of `n_samples` little-endian values (mono).
+    samples_b64: String,
 }
 
 #[derive(Serialize)]
@@ -424,9 +455,11 @@ fn run_analysis(
         "spectral_moments" => spectral_moments_analysis(sound, params),
         "band_energy" => band_energy_analysis(sound, params),
         "spectrogram" => spectrogram_analysis(sound, params),
+        "sound" => sound_analysis(sound, params),
         other => Err(format!(
             "unknown type {:?} (expected pitch_ac, pitch_cc, formant_burg, intensity, \
-             harmonicity_ac, harmonicity_cc, spectral_moments, band_energy, spectrogram)",
+             harmonicity_ac, harmonicity_cc, spectral_moments, band_energy, spectrogram, \
+             sound)",
             other
         )),
     };
@@ -666,21 +699,8 @@ fn spectrogram_analysis(
             ))
         }
     };
-    let (dtype, f32_out) = match p.dtype.as_str() {
-        "f64le" => ("f64le", false),
-        "f32le" => ("f32le", true),
-        other => return Err(format!("unknown dtype {:?} (expected f64le, f32le)", other)),
-    };
-    for (name, v) in [("start_time", p.start_time), ("end_time", p.end_time)] {
-        if matches!(v, Some(t) if !t.is_finite()) {
-            return Err(format!("{} must be finite", name));
-        }
-    }
-    if let (Some(a), Some(b)) = (p.start_time, p.end_time) {
-        if a > b {
-            return Err(format!("requires start_time <= end_time, got {} > {}", a, b));
-        }
-    }
+    let (dtype, f32_out) = parse_dtype(&p.dtype)?;
+    check_time_range(p.start_time, p.end_time)?;
 
     // Praat's max_frequency <= 0 or above Nyquist means Nyquist; the
     // Spectrogram constructor clamps both.
@@ -726,6 +746,69 @@ fn spectrogram_analysis(
         layout: "time-major",
         dtype,
         power_b64: base64_encode(&bytes),
+    })
+}
+
+fn parse_dtype(dtype: &str) -> Result<(&'static str, bool), String> {
+    match dtype {
+        "f64le" => Ok(("f64le", false)),
+        "f32le" => Ok(("f32le", true)),
+        other => Err(format!("unknown dtype {:?} (expected f64le, f32le)", other)),
+    }
+}
+
+fn check_time_range(start: Option<f64>, end: Option<f64>) -> Result<(), String> {
+    for (name, v) in [("start_time", start), ("end_time", end)] {
+        if matches!(v, Some(t) if !t.is_finite()) {
+            return Err(format!("{} must be finite", name));
+        }
+    }
+    if let (Some(a), Some(b)) = (start, end) {
+        if a > b {
+            return Err(format!("requires start_time <= end_time, got {} > {}", a, b));
+        }
+    }
+    Ok(())
+}
+
+fn sound_analysis(sound: &Sound, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    let p: SoundParams = parse(params)?;
+    let (dtype, f32_out) = parse_dtype(&p.dtype)?;
+    check_time_range(p.start_time, p.end_time)?;
+
+    let samples = sound.samples();
+    let sr = sound.sample_rate();
+    let n = samples.len();
+    let centre = |i: usize| (i as f64 + 0.5) / sr;
+    // First index i in 0..=n with pred(i) true, for a monotone (false..true) pred.
+    let first_true = |pred: &dyn Fn(usize) -> bool| {
+        let (mut lo, mut hi) = (0usize, n);
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if pred(mid) { hi = mid } else { lo = mid + 1 }
+        }
+        lo
+    };
+    let first = p.start_time.map_or(0, |a| first_true(&|i| centre(i) >= a));
+    let end = p.end_time.map_or(n, |b| first_true(&|i| centre(i) > b));
+    let selected = &samples[first..end.max(first)];
+
+    let mut bytes = Vec::with_capacity(selected.len() * if f32_out { 4 } else { 8 });
+    for &x in selected {
+        if f32_out {
+            bytes.extend_from_slice(&(x as f32).to_le_bytes());
+        } else {
+            bytes.extend_from_slice(&x.to_le_bytes());
+        }
+    }
+    to_value(&SoundResult {
+        r#type: "sound",
+        sample_rate: sr,
+        n_samples: selected.len(),
+        first_sample: first,
+        x1: centre(first),
+        dtype,
+        samples_b64: base64_encode(&bytes),
     })
 }
 
@@ -1021,9 +1104,95 @@ mod tests {
         assert_eq!(resp["ok"], true, "{}", resp);
     }
 
+    fn sound_f64s(r: &serde_json::Value) -> Vec<f64> {
+        b64_decode(r["samples_b64"].as_str().unwrap())
+            .chunks(8)
+            .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn sound_returns_decoded_samples_bit_exact() {
+        let resp = request(r#"[{"type": "sound"}, {"type": "intensity"}]"#);
+        assert_eq!(resp["ok"], true, "{}", resp);
+        let r = &resp["results"][0];
+        let sound = Sound::from_file(FIXTURE).unwrap();
+        assert_eq!(r["type"], "sound");
+        assert_eq!(r["dtype"], "f64le");
+        assert_eq!(r["sample_rate"].as_f64().unwrap(), sound.sample_rate());
+        assert_eq!(r["n_samples"].as_u64().unwrap() as usize, sound.samples().len());
+        assert_eq!(r["first_sample"], 0);
+        assert_eq!(r["x1"].as_f64().unwrap(), 0.5 / sound.sample_rate());
+        let got = sound_f64s(r);
+        assert!(got.iter().zip(sound.samples()).all(|(a, b)| a.to_bits() == b.to_bits()));
+        assert_eq!(got.len(), sound.samples().len());
+        assert_eq!(resp["results"][1]["type"], "intensity");
+    }
+
+    #[test]
+    fn sound_time_range_f32_and_empty() {
+        let sound = Sound::from_file(FIXTURE).unwrap();
+        let sr = sound.sample_rate();
+        // Inclusive ends on exact centre times: samples 100..=200.
+        let (a, b) = (100.5 / sr, 200.5 / sr);
+        let resp = request(&format!(
+            r#"[{{"type": "sound", "start_time": {}, "end_time": {}, "dtype": "f32le"}}]"#, a, b));
+        assert_eq!(resp["ok"], true, "{}", resp);
+        let r = &resp["results"][0];
+        assert_eq!(r["first_sample"], 100);
+        assert_eq!(r["n_samples"], 101);
+        assert_eq!(r["x1"].as_f64().unwrap(), 100.5 / sr);
+        let got: Vec<f32> = b64_decode(r["samples_b64"].as_str().unwrap())
+            .chunks(4).map(|c| f32::from_le_bytes(c.try_into().unwrap())).collect();
+        let want: Vec<f32> = sound.samples()[100..=200].iter().map(|&x| x as f32).collect();
+        assert_eq!(got, want);
+
+        // Range past the end: empty, first_sample clamped to n.
+        let resp = request(r#"[{"type": "sound", "start_time": 100.0}]"#);
+        let r = &resp["results"][0];
+        assert_eq!((r["n_samples"].as_u64(), r["samples_b64"].as_str()), (Some(0), Some("")));
+        assert_eq!(r["first_sample"].as_u64().unwrap() as usize, sound.samples().len());
+        // Range before the start: empty at 0.
+        let resp = request(r#"[{"type": "sound", "end_time": -1.0}]"#);
+        let r = &resp["results"][0];
+        assert_eq!((r["n_samples"].as_u64(), r["first_sample"].as_u64()), (Some(0), Some(0)));
+        // Range between two sample centres: empty, at the next sample.
+        let resp = request(&format!(
+            r#"[{{"type": "sound", "start_time": {}, "end_time": {}}}]"#, 10.6 / sr, 10.9 / sr));
+        let r = &resp["results"][0];
+        assert_eq!((r["n_samples"].as_u64(), r["first_sample"].as_u64()), (Some(0), Some(11)));
+        // Empty sound, no minimum length.
+        let out: serde_json::Value = serde_json::from_str(&handle_request_samples(
+            &[], 16000.0, r#"{"analyses": [{"type": "sound"}]}"#)).unwrap();
+        assert_eq!(out["ok"], true, "{}", out);
+        let r = &out["results"][0];
+        assert_eq!((r["n_samples"].as_u64(), r["first_sample"].as_u64()), (Some(0), Some(0)));
+        assert_eq!(r["samples_b64"], "");
+        let out: serde_json::Value = serde_json::from_str(&handle_request_samples(
+            &[0.25], 16000.0, r#"{"analyses": [{"type": "sound"}]}"#)).unwrap();
+        assert_eq!(out["ok"], true, "{}", out);
+        assert_eq!(sound_f64s(&out["results"][0]), vec![0.25]);
+    }
+
+    #[test]
+    fn sound_param_errors() {
+        for (bad, needle) in [
+            (r#""dtype": "f16""#, "dtype"),
+            (r#""start_tme": 0.1"#, "start_tme"),
+            (r#""start_time": 1.0, "end_time": 0.5"#, "start_time"),
+            (r#""resample": 16000"#, "resample"),
+        ] {
+            let resp = request(&format!(r#"[{{"type": "sound", {}}}]"#, bad));
+            assert_eq!(resp["ok"], false, "{} should fail", bad);
+            assert!(resp["error"].as_str().unwrap().contains(needle), "{}", resp["error"]);
+        }
+        let resp = request(r#"[{"type": "sound", "start_time": null, "end_time": null}]"#);
+        assert_eq!(resp["ok"], true, "{}", resp);
+    }
+
     #[test]
     fn in_memory_transports_match_file() {
-        let analyses = r#"[{"type": "intensity"}, {"type": "spectrogram", "dtype": "f32le"}]"#;
+        let analyses = r#"[{"type": "intensity"}, {"type": "spectrogram", "dtype": "f32le"}, {"type": "sound"}]"#;
         let from_file = handle_request(&format!(r#"{{"wav_path": {:?}, "analyses": {}}}"#, FIXTURE, analyses));
         let bytes = std::fs::read(FIXTURE).unwrap();
         let from_bytes = handle_request_bytes(&bytes, &format!(r#"{{"analyses": {}}}"#, analyses));

@@ -56,6 +56,13 @@ ANALYSES (defaults shown):
           layout "time-major", dtype, power_b64 (base64 of n_times*n_freqs
           little-endian values, element t*n_freqs+f; linear Pa²/Hz)
 
+    sound
+        dtype "f64le" | "f32le", start_time / end_time (optional; keep the
+        samples whose centre time (i + 0.5)/sample_rate is in range, inclusive)
+        → sample_rate, n_samples, first_sample (0-based), x1 (centre time of
+          that sample), dtype, samples_b64 (base64 of the decoded mono
+          samples, little-endian, not rescaled; empty when nothing is selected)
+
 RESPONSE:
     { "ok": true, "version": "...", "duration": ..., "sample_rate": ..., "results": [...],
       "warnings": [...] }               // warnings omitted when empty
