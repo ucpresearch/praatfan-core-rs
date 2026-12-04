@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "praatfan-gpl"
-version = "0.1.17"
+version = "0.1.18rc1"
 description = "Praat-compatible acoustic analysis in Python (Rust implementation)"
 readme = "README.md"
 license = { text = "GPL-3.0" }

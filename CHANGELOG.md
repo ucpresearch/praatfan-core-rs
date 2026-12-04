@@ -3,7 +3,11 @@
 Notable changes to `praatfan-core-rs` (the crate) and `praatfan_gpl` (its
 Python bindings).
 
-## [Unreleased]
+## [0.1.18-rc1] - 2026-12-03
+
+Release candidate: a GitHub pre-release, not on PyPI. Adds the pipe
+features praatfan-core-clean ships in its 0.1.18, so R can use them with
+either engine. No existing output changes.
 
 ### Added
 
