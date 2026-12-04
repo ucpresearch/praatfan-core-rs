@@ -45,3 +45,6 @@ scripts/accuracy_histogram.png
 wasm/pkg-v8
 wasm/pkg-v8/
 praatfan-gpl-wasm-v8.zip
+
+# Claude memories (synced with ~/df, never committed)
+memory/
