@@ -374,8 +374,9 @@ keep the untrimmed timing, a known bug kept for Praat compatibility**: it is
 the behaviour of all earlier releases and the closer of the two to Praat.
 `exact_mp3_timing` (Rust `DecodeOptions`, Python `from_file` keyword, WASM
 `from_bytes_channels_with`) trims instead (user decision, 2026-11-19). The
-pipe has no switch, because its request keys are shared with the clean
-engine; it uses the default. Ogg Vorbis, which Praat cannot read, is always
+pipe takes the shared top-level `"gapless"` key (`true` = trim, `false` =
+keep; absent = the engine's default, which is `false` here and `true` in the
+clean engine). Ogg Vorbis, which Praat cannot read, is always
 trimmed.
 
 ## Related documents

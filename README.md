@@ -169,8 +169,10 @@ callers can swap the two binaries without changing their workflow. Output
 values differ slightly, because this crate is the Praat-bit-accurate engine.
 For `spectrogram`, only the response shape is shared. The clean engine is a
 plain STFT, so its grid and values differ by design. For `sound`, both
-engines return the same samples, except for MP3: the clean engine trims the
-encoder delay, and this one keeps it by default for Praat compatibility.
+engines return the same samples, except for MP3 by default: the clean engine
+trims the encoder delay, and this one keeps it for Praat compatibility. Set
+the top-level `"gapless": true` (trim) or `false` (keep) to get the same MP3
+decoding from both.
 
 ### Build from Source
 

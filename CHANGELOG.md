@@ -15,7 +15,13 @@ Python bindings).
   so R can fetch the Sound through either engine; works in the pipe binary
   and the WASM/V8 bundles alike. Byte-identical to the clean engine on WAV,
   FLAC, Ogg and SPHERE; MP3 differs by the encoder delay (DIVERGENCES.md
-  §10).
+  §10) unless `gapless` is set.
+- **Pipe request key `gapless`** (top level, next to `channel`; shared with
+  praatfan-core-clean): `true` trims the MP3 encoder delay and padding,
+  `false` keeps them as Praat does. Absent or `null` keeps this engine's
+  default (`false`), so no existing result changes. Other formats decode the
+  same either way. Refused with in-memory samples. This is the pipe's form
+  of `exact_mp3_timing`.
 
 ## [0.1.17] - 2026-12-02
 
