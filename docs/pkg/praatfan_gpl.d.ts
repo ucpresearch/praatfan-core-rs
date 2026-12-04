@@ -227,7 +227,7 @@ export class Sound {
      * MP3 keeps the legacy (encoder-delayed) timing; see
      * `from_bytes_channels_with` for exact MP3 timestamps.
      */
-    static from_bytes_channels(bytes: Uint8Array, extension: string): Array<any>;
+    static from_bytes_channels(bytes: Uint8Array | number[], extension: string): Array<any>;
     /**
      * `from_bytes_channels` with decode options.
      *
@@ -237,7 +237,7 @@ export class Sound {
      *   1105 samples late for LAME/ffmpeg: a known bug kept for Praat
      *   compatibility. Ogg Vorbis is always trimmed.
      */
-    static from_bytes_channels_with(bytes: Uint8Array, extension: string, exact_mp3_timing: boolean): Array<any>;
+    static from_bytes_channels_with(bytes: Uint8Array | number[], extension: string, exact_mp3_timing: boolean): Array<any>;
     /**
      * Sample value at a time, Sinc70-interpolated (Praat's default for
      * `Sound: Get value at time`)
@@ -335,6 +335,14 @@ export class Sound {
      */
     to_intensity(min_pitch: number, time_step: number): Intensity;
     /**
+     * Compute pitch contour
+     *
+     * @param time_step - Time between analysis frames (0.0 for automatic)
+     * @param pitch_floor - Minimum pitch (Hz), typically 75
+     * @param pitch_ceiling - Maximum pitch (Hz), typically 600
+     */
+    to_pitch(time_step: number, pitch_floor: number, pitch_ceiling: number): Pitch;
+    /**
      * Compute pitch contour using the cross-correlation (FCC) method
      *
      * Equivalent to Praat's "Sound: To Pitch (cc)". Same Viterbi path-finder
@@ -345,14 +353,6 @@ export class Sound {
      * @param pitch_ceiling - Maximum pitch (Hz), typically 600
      */
     to_pitch_cc(time_step: number, pitch_floor: number, pitch_ceiling: number): Pitch;
-    /**
-     * Compute pitch contour
-     *
-     * @param time_step - Time between analysis frames (0.0 for automatic)
-     * @param pitch_floor - Minimum pitch (Hz), typically 75
-     * @param pitch_ceiling - Maximum pitch (Hz), typically 600
-     */
-    to_pitch(time_step: number, pitch_floor: number, pitch_ceiling: number): Pitch;
     /**
      * Compute spectrogram
      *
