@@ -56,14 +56,37 @@ impl PySound {
     ///     Path to the audio file
     /// exact_mp3_timing : bool, keyword-only, default False
     ///     Trim the MP3 encoder delay and padding so timestamps match the
-    ///     original recording. Off by default: MP3 then keeps the legacy
-    ///     timing (e.g. 1105 samples late for LAME/ffmpeg), a known bug kept
-    ///     for Praat compatibility (Praat's MP3 reader is also late). Ogg
-    ///     Vorbis is always trimmed; other formats are unaffected.
+    ///     original recording (same as ``mp3_timing="exact"``). Off by
+    ///     default: MP3 then keeps the legacy timing (e.g. 1105 samples late
+    ///     for LAME/ffmpeg), a known bug kept for compatibility. Ogg Vorbis is
+    ///     always trimmed; other formats are unaffected.
+    /// mp3_timing : str, keyword-only, default None
+    ///     ``"legacy"`` (the default), ``"exact"`` or ``"praat"``: Praat's own
+    ///     MP3 start and length, so the sound has as many samples, at the
+    ///     same times, as Praat's ``Read from file`` (values within ~2e-6).
+    ///     Cannot be combined with ``exact_mp3_timing=True``.
     #[staticmethod]
-    #[pyo3(signature = (path, *, exact_mp3_timing = false))]
-    fn from_file(path: &str, exact_mp3_timing: bool) -> PyResult<Self> {
-        let opts = praatfan_core::DecodeOptions::default().exact_mp3_timing(exact_mp3_timing);
+    #[pyo3(signature = (path, *, exact_mp3_timing = false, mp3_timing = None))]
+    fn from_file(path: &str, exact_mp3_timing: bool, mp3_timing: Option<&str>) -> PyResult<Self> {
+        use praatfan_core::Mp3Timing;
+        let timing = match (mp3_timing, exact_mp3_timing) {
+            (None, on) => if on { Mp3Timing::Exact } else { Mp3Timing::Legacy },
+            (Some(_), true) => {
+                return Err(PyValueError::new_err(
+                    "give either exact_mp3_timing or mp3_timing, not both",
+                ))
+            }
+            (Some("legacy"), false) => Mp3Timing::Legacy,
+            (Some("exact"), false) => Mp3Timing::Exact,
+            (Some("praat"), false) => Mp3Timing::Praat,
+            (Some(other), false) => {
+                return Err(PyValueError::new_err(format!(
+                    "mp3_timing must be \"legacy\", \"exact\" or \"praat\", got {:?}",
+                    other
+                )))
+            }
+        };
+        let opts = praatfan_core::DecodeOptions::default().mp3_timing(timing);
         RustSound::from_file_with(path, &opts)
             .map(|s| PySound { inner: s })
             .map_err(|e| PyValueError::new_err(e.to_string()))

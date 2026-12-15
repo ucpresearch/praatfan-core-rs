@@ -31,7 +31,7 @@ Last reviewed: 2026-11-02 (§8 re-measured with the `system-libm` feature);
 | 7 | Pipe `spectrogram`: too-short sound, `max_frequency <= 0` | errors | empty result / Nyquist (pipe only) | same as ours (shared spec) | **Yes** — interface choice, values unaffected |
 | 8 | Residual gaps found by `scripts/parity_sweep.py` | — | numerical floors (mostly math-library last bits; see `system-libm`) + too-short sounds return empty objects | n/a | documented, see §8 |
 | 9 | Resampling sounds too long for wasm32 memory (browser WASM only, ~2^26+ samples) | whole-sound FFT low-pass | browser WASM: low-pass in overlapping chunks, < 1 16-bit LSB from Praat; native and V8 bundle: whole-sound like Praat | n/a | **Yes** — only where the whole-sound filter cannot run (see §9) |
-| 10 | MP3 encoder delay and padding | kept (reader is late by its own, rate-dependent amount) | kept by default (late by the encoder delay, as before); trimmed with `exact_mp3_timing` / pipe `"gapless": true` | n/a | **No** by default — known bug kept for compatibility (see §10) |
+| 10 | MP3 encoder delay and padding | kept (reader is late by its own, rate-dependent amount) | kept by default (late by the encoder delay, as before); trimmed with `exact_mp3_timing` / pipe `"gapless": true`; Praat's own timing with `Mp3Timing::Praat` / pipe `"gapless": "praat"` (0.1.19) | n/a | **No** by default — known bug kept for compatibility (see §10) |
 | 11 | Pipe/library edge inputs (truncated WAV, a few out-of-range settings) | errors or warns | accepts (see §11) | n/a | documented, see §11 |
 
 ---
@@ -380,6 +380,22 @@ keep; absent = the engine's default, which is `false` here and `true` in the
 clean engine). Trimming needs the delay and padding the encoder recorded
 (the LAME/Xing info tag); an MP3 without that tag decodes the same either
 way. Ogg Vorbis, which Praat cannot read, is always trimmed.
+
+**Praat's own MP3 timing (0.1.19).** `Mp3Timing::Praat` (Rust
+`DecodeOptions::mp3_timing`, Python `from_file(..., mp3_timing="praat")`,
+WASM `from_bytes_channels_timing(..., "praat")`, pipe `"gapless": "praat"`)
+reproduces Praat 6.1.38's MP3 start and length. Praat decodes with libmad
+(`external/mp3/mp3.cpp`): it drops a fixed 625 samples (its decoder delay
+529 + encoder delay 96), counts every frame including a Xing/Info/VBRI
+header frame (which decodes to silence), and only frames followed by at
+least 8 more bytes of the file (libmad's buffer guard; this usually drops
+the last frame). On 9 test channels (ffmpeg and lame encodes at 16, 24,
+44.1 and 48 kHz, CBR and VBR, mono and stereo, with and without the LAME
+tag, ID3v2 and ID3v1 tags) the length matches parselmouth 0.4.7 exactly
+and the samples within 1.6e-6: they come from our floating-point decoder,
+not libmad's fixed-point one. Pitch on them agrees within ~1e-4 Hz.
+The default stays the legacy timing. MP2 files cannot be decoded here at
+all (Praat reads them).
 
 ## 11. Inputs Praat refuses or repairs (0.1.19)
 

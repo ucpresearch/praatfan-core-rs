@@ -19,6 +19,13 @@ Python bindings).
     accurate" (AC: Gaussian window twice as long; CC: SINC700 peaks).
   All match parselmouth 0.4.7 (pitch ≤ 1e-7 Hz, formants ≤ 1e-8 Hz,
   intensity ≤ 2e-14 dB, frame grids identical).
+- **Praat's own MP3 timing**: `Mp3Timing::Praat` (Rust
+  `DecodeOptions::mp3_timing`), Python `from_file(..., mp3_timing="praat")`,
+  WASM `Sound.from_bytes_channels_timing(bytes, ext, "praat")`, and the
+  pipe's shared `"gapless": "praat"`. The sound has as many samples, at the
+  same times, as Praat's `Read from file` (exact length on 9 test channels;
+  values within 1.6e-6, from our decoder rather than libmad). The default
+  MP3 timing is unchanged. See DIVERGENCES.md §10.
 
 ### Fixed
 

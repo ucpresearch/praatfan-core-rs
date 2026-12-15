@@ -92,6 +92,7 @@ hnr_cc = sound.to_harmonicity_cc(0.01, 75.0, 0.1, 1.0)
 # Loading and creating
 Sound.from_file(path)                    # WAV, FLAC, MP3, OGG, NIST SPHERE (incl. shorten)
 Sound.from_file(path, exact_mp3_timing=True)  # MP3 without the encoder delay (see below)
+Sound.from_file(path, mp3_timing="praat")      # MP3 with Praat's own start and length
 # A multi-channel file is averaged to mono. Praat keeps the channels and
 # analyses them together, so its pitch, HNR and spectrograms of a stereo file
 # differ from those of the average.
@@ -140,15 +141,21 @@ sound.to_harmonicity_ac_referenced(dt, min_pitch, silence, ppw, *, reference_pea
 sound.to_harmonicity_cc_referenced(dt, min_pitch, silence, ppw, *, reference_peak=None)
 ```
 
-### MP3 timing (known bug, kept for Praat compatibility)
+### MP3 timing (known bug, kept for compatibility)
 
 MP3 files carry the encoder's delay and end padding. By default they are
 decoded as audio, as in every earlier release, so MP3 timestamps are late by
-the delay (1105 samples for an ffmpeg/LAME encode). Praat's own MP3 reader is
-late as well, and the default stays closer to it. Pass
-`exact_mp3_timing=True` to trim the delay and padding and get the original
-recording's timing. Ogg Vorbis is always trimmed, and other formats have no
-delay. See DIVERGENCES.md §10.
+the delay (1105 samples for an ffmpeg/LAME encode). `mp3_timing` chooses:
+
+- `"legacy"` (the default): that untrimmed timing.
+- `"exact"` (or `exact_mp3_timing=True`): trim the delay and padding the file
+  records (LAME/Xing tag), giving the original recording's timing.
+- `"praat"` (0.1.19): Praat's own MP3 start and length, so the sound has as
+  many samples, at the same times, as Praat's `Read from file`. Values come
+  from our decoder and differ from Praat's fixed-point ones by ~2e-6.
+
+Ogg Vorbis is always trimmed, and other formats have no delay. See
+DIVERGENCES.md §10.
 
 ### Speech-referenced normalization (long recordings)
 

@@ -172,7 +172,7 @@ plain STFT, so its grid and values differ by design. For `sound`, both
 engines return the same samples, except for MP3 by default: the clean engine
 trims the encoder delay, and this one keeps it for Praat compatibility. Set
 the top-level `"gapless": true` (trim) or `false` (keep) to get the same MP3
-decoding from both.
+decoding from both, or `"praat"` for Praat's own MP3 start and length.
 
 ### Build from Source
 
@@ -387,7 +387,10 @@ time-major, linear Pa²/Hz) along with the `times` and `freqs` arrays. Use
 produce about 1 MB/s of `f64` data. Responses may carry a `"warnings"`
 array, which is omitted when empty.
 Omitted parameters take Praat's command defaults; unknown types or parameter
-keys are hard errors. Multi-channel files require an explicit 0-based
+keys are hard errors. Besides the usual settings, the pipe accepts Praat's
+fractional `max_num_formants` (any multiple of 0.5), `subtract_mean` for
+`intensity`, and `max_candidates` / `very_accurate` for `pitch_ac` /
+`pitch_cc` (0.1.19; shared with praatfan-core-clean). Multi-channel files require an explicit 0-based
 `"channel"` field. See `praatfan-gpl-pipe --help` for all parameters and
 defaults.
 

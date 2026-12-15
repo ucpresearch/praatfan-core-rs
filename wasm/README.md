@@ -82,7 +82,9 @@ async function main() {
   const bytes = new Uint8Array(await response.arrayBuffer());
   const [sound] = Sound.from_bytes_channels(bytes, 'wav');  // first channel
   // MP3: Sound.from_bytes_channels_with(bytes, 'mp3', true) trims the
-  // encoder delay; the default keeps it (known bug, kept for Praat parity).
+  // encoder delay; the default keeps it (known bug, kept for compatibility);
+  // Sound.from_bytes_channels_timing(bytes, 'mp3', 'praat') gives Praat's
+  // own MP3 start and length.
 
   // Or from samples you already have: new Sound(Float64Array, sampleRate)
   console.log(`Duration: ${sound.duration}s`);
@@ -172,6 +174,9 @@ Sound.from_bytes_channels(Uint8Array bytes, ext)  // Array of Sound, one per cha
 Sound.from_bytes_channels_with(Uint8Array bytes, ext, exactMp3Timing)
                                              // same; exactMp3Timing = true trims the MP3
                                              // encoder delay/padding (see DIVERGENCES.md §10)
+Sound.from_bytes_channels_timing(Uint8Array bytes, ext, mp3Timing)
+                                             // mp3Timing "legacy" | "exact" | "praat"
+                                             // ("praat": Praat's MP3 start and length)
 
 // Methods
 sound.samples()                              // Float64Array

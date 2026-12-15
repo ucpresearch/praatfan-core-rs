@@ -8,7 +8,7 @@
 //! 128 samples too long.
 #![cfg(feature = "file-io")]
 
-use praatfan_core::{DecodeOptions, Sound};
+use praatfan_core::{DecodeOptions, Mp3Timing, Sound};
 
 const FIX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
 
@@ -75,4 +75,38 @@ fn ogg_vorbis_is_gapless_by_default() {
         "one_two_three_four_five.ogg",
         &DecodeOptions::default().exact_mp3_timing(true),
     );
+}
+
+/// Praat's MP3 timing: parselmouth 0.4.7 reads these files as 39695 and
+/// 38543 samples. The samples are our decoder's untrimmed output, with
+/// the header frame's silence put back and Praat's 625-sample delay dropped.
+#[test]
+fn mp3_praat_timing() {
+    let praat = DecodeOptions::default().mp3_timing(Mp3Timing::Praat);
+    for (name, n, header_frame) in [
+        ("one_two_three_four_five_lame.mp3", 39695usize, true),
+        ("one_two_three_four_five.mp3", 38543, false),
+    ] {
+        let path = format!("{FIX}{name}");
+        let legacy = Sound::from_file(&path).unwrap();
+        let p = Sound::from_file_with(&path, &praat).unwrap();
+        assert_eq!(p.samples().len(), n, "{name}");
+        // Index i of Praat's sound is index i + 625 - lead of ours.
+        let shift = if header_frame { 625 - 576 } else { 625 };
+        assert_eq!(p.samples(), &legacy.samples()[shift..shift + n], "{name}");
+        let chans = Sound::from_file_channels_with(&path, &praat).unwrap();
+        assert_eq!(chans[0].samples(), p.samples(), "{name}: channel loader");
+        let bytes = std::fs::read(&path).unwrap();
+        let mem = Sound::from_bytes_channels_with(&bytes, Some("mp3"), &praat).unwrap();
+        assert_eq!(mem[0].samples(), p.samples(), "{name}: in-memory loader");
+    }
+    // Other formats: unchanged.
+    for name in ["one_two_three_four_five.wav", "one_two_three_four_five.ogg", "one_two_three_four_five.flac"] {
+        let path = format!("{FIX}{name}");
+        assert_eq!(
+            Sound::from_file_with(&path, &praat).unwrap().samples(),
+            Sound::from_file(&path).unwrap().samples(),
+            "{name}"
+        );
+    }
 }

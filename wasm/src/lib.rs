@@ -101,6 +101,41 @@ impl Sound {
         Ok(out)
     }
 
+    /// `from_bytes_channels` with a choice of MP3 timing.
+    ///
+    /// @param mp3_timing - "legacy" (as `from_bytes_channels`), "exact"
+    ///   (as `from_bytes_channels_with(..., true)`) or "praat": Praat's own
+    ///   MP3 start and length, so the sound has as many samples, at the same
+    ///   times, as Praat's `Read from file` (values within ~2e-6).
+    #[cfg(feature = "decode")]
+    pub fn from_bytes_channels_timing(
+        bytes: &[u8],
+        extension: &str,
+        mp3_timing: &str,
+    ) -> Result<js_sys::Array, JsError> {
+        use praatfan_core::Mp3Timing;
+        let timing = match mp3_timing {
+            "legacy" => Mp3Timing::Legacy,
+            "exact" => Mp3Timing::Exact,
+            "praat" => Mp3Timing::Praat,
+            other => {
+                return Err(JsError::new(&format!(
+                    "mp3_timing must be \"legacy\", \"exact\" or \"praat\", got {:?}",
+                    other
+                )))
+            }
+        };
+        let hint = if extension.is_empty() { None } else { Some(extension) };
+        let opts = praatfan_core::DecodeOptions::default().mp3_timing(timing);
+        let sounds = praatfan_core::Sound::from_bytes_channels_with(bytes, hint, &opts)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        let out = js_sys::Array::new();
+        for inner in sounds {
+            out.push(&JsValue::from(Sound { inner }));
+        }
+        Ok(out)
+    }
+
     /// Get the sample rate in Hz
     #[wasm_bindgen(getter)]
     pub fn sample_rate(&self) -> f64 {

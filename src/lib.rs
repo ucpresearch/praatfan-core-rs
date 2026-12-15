@@ -62,6 +62,8 @@ pub mod harmonicity;
 pub mod point_process;
 pub mod spectrogram;
 pub mod speech_reference;
+#[cfg(feature = "decode")]
+mod praat_mp3;
 
 #[cfg(feature = "pipe-core")]
 pub mod pipe;
@@ -71,7 +73,7 @@ pub mod math;
 mod par;
 
 // Re-export main types at crate root
-pub use sound::{DecodeOptions, Sound};
+pub use sound::{DecodeOptions, Mp3Timing, Sound};
 pub use window::{praat_formant_window, WindowShape};
 pub use interpolation::{Interpolation, PeakInterpolation};
 pub use intensity::{Intensity, IntensityAveraging, intensity_from_channels};

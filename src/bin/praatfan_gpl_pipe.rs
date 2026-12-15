@@ -13,7 +13,8 @@ REQUEST:
     { "wav_path": "audio.wav",          // any format the library reads (WAV/FLAC/MP3/OGG/SPHERE...)
       "channel": 0,                     // optional, 0-based; required for multi-channel files
       "gapless": false,                 // optional, MP3 only: true trims the recorded delay
-                                        //   and padding (LAME/Xing tag); false/absent keeps them
+                                        //   and padding (LAME/Xing tag); false/absent keeps them;
+                                        //   "praat" gives Praat's own MP3 start and length
       "analyses": [ { "type": "...", ...params }, ... ] }
 
     All analyses run against the one file; results come back in request order.

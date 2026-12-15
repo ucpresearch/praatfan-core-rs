@@ -29,9 +29,9 @@
 //! (`samples_b64`, `first_sample`, `x1`; optional `dtype`, `start_time`,
 //! `end_time`), as specified in praatfan-core-clean's `docs/pipe-sound.md`.
 //!
-//! Top-level `"gapless": true|false` chooses MP3 decoding (trim the encoder
-//! delay and padding, or keep them as Praat does; default `false`); other
-//! formats are unaffected.
+//! Top-level `"gapless": true|false|"praat"` chooses MP3 decoding (trim the
+//! encoder delay and padding, keep them (the default), or Praat's own start
+//! and length); other formats are unaffected.
 //!
 //! The same request text can also be run against in-memory audio
 //! ([`handle_request_bytes`], [`handle_request_samples`]); the WASM bundle
@@ -66,19 +66,35 @@ pub struct PipeRequest {
     /// Channel to read from a multi-channel file (0-based). Omit for mono.
     #[serde(default)]
     pub channel: Option<usize>,
-    /// MP3 only: `true` trims the encoder delay and padding, `false` keeps
-    /// them (Praat-like). Absent or null: this engine's default, `false`.
-    /// Other formats decode the same either way (Ogg Vorbis is always
-    /// trimmed). Shared key with praatfan-core-clean (`docs/pipe-sound.md`
-    /// §1a), whose default is `true`. Refused by [`handle_request_samples`].
-    #[serde(default)]
-    pub gapless: Option<bool>,
+    /// MP3 only: `true` trims the encoder delay and padding the file
+    /// records, `false` keeps them, `"praat"` gives Praat's own MP3 start and
+    /// length. Absent or null: this engine's default, `false`. Other formats
+    /// decode the same either way (Ogg Vorbis is always trimmed). Shared key
+    /// with praatfan-core-clean (`docs/pipe-sound.md` §1a), whose default is
+    /// `true`. Refused by [`handle_request_samples`].
+    #[serde(default, deserialize_with = "de_gapless")]
+    pub gapless: Option<crate::Mp3Timing>,
     pub analyses: Vec<serde_json::Value>,
 }
 
 impl PipeRequest {
     fn decode_options(&self) -> crate::DecodeOptions {
-        crate::DecodeOptions::default().exact_mp3_timing(self.gapless.unwrap_or(false))
+        crate::DecodeOptions::default().mp3_timing(self.gapless.unwrap_or_default())
+    }
+}
+
+/// `gapless`: `true` | `false` | `"praat"` | null.
+fn de_gapless<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<crate::Mp3Timing>, D::Error> {
+    use crate::Mp3Timing;
+    match Option::<serde_json::Value>::deserialize(d)? {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::Bool(true)) => Ok(Some(Mp3Timing::Exact)),
+        Some(serde_json::Value::Bool(false)) => Ok(Some(Mp3Timing::Legacy)),
+        Some(serde_json::Value::String(s)) if s == "praat" => Ok(Some(Mp3Timing::Praat)),
+        Some(other) => Err(serde::de::Error::custom(format!(
+            "'gapless' must be true, false or \"praat\", got {}",
+            other
+        ))),
     }
 }
 
@@ -1488,6 +1504,26 @@ mod tests {
             let b32: Vec<u8> = xs.iter().flat_map(|&x| (x as f32).to_le_bytes()).collect();
             assert_eq!(base64_encode_values(xs.iter().copied(), false), base64_encode(&b64), "{}", n);
             assert_eq!(base64_encode_values(xs.iter().copied(), true), base64_encode(&b32), "{}", n);
+        }
+    }
+
+    #[test]
+    fn gapless_praat_gives_praat_mp3_length() {
+        let fix = |f: &str| format!("{}/tests/fixtures/{}", env!("CARGO_MANIFEST_DIR"), f);
+        let run = |f: &str, g: &str| -> serde_json::Value {
+            serde_json::from_str(&handle_request(&format!(
+                r#"{{"wav_path": {:?}, "gapless": {}, "analyses": [{{"type": "sound"}}]}}"#, fix(f), g))).unwrap()
+        };
+        let r = run("one_two_three_four_five_lame.mp3", r#""praat""#);
+        assert_eq!(r["ok"], true, "{}", r);
+        assert_eq!(r["results"][0]["n_samples"], 39695);
+        assert_eq!(run("one_two_three_four_five.mp3", r#""praat""#)["results"][0]["n_samples"], 38543);
+        // Other formats unchanged.
+        assert_eq!(run("one_two_three_four_five.ogg", r#""praat""#)["results"], run("one_two_three_four_five.ogg", "false")["results"]);
+        for bad in [r#""Praat""#, r#""exact""#, r#""true""#, "1", "[]"] {
+            let r = run("one_two_three_four_five_lame.mp3", bad);
+            assert_eq!(r["ok"], false, "{}", bad);
+            assert!(r["error"].as_str().unwrap().contains("gapless"), "{}", r["error"]);
         }
     }
 }

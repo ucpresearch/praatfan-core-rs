@@ -34,19 +34,45 @@ use crate::window::WindowShape;
 /// padding; by default we keep them, so the audio starts that much late and
 /// runs long, as in all earlier releases. Praat's own MP3 reader is also late
 /// (by a different, rate-dependent amount), and the default stays closer to it.
-/// Set [`DecodeOptions::exact_mp3_timing`] to trim the delay and padding and
-/// get the original recording's timestamps.
+/// Choose another timing with [`DecodeOptions::mp3_timing`]: see [`Mp3Timing`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DecodeOptions {
-    exact_mp3_timing: bool,
+    mp3: Mp3Timing,
+}
+
+/// How MP3 (MPEG audio) is lined up in time. Other formats are unaffected.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Mp3Timing {
+    /// Untrimmed, as in all releases before 0.1.17: the encoder delay and
+    /// padding stay in (the audio starts e.g. 1105 samples late). The default;
+    /// a known bug kept for compatibility.
+    #[default]
+    Legacy,
+    /// Trim the encoder delay and padding recorded in the file (LAME/Xing
+    /// info tag), giving the original recording's timestamps. A file without
+    /// that tag decodes as [`Mp3Timing::Legacy`].
+    Exact,
+    /// Praat's own MP3 start and length (Praat 6.1.38, libmad): the same
+    /// number of samples at the same times as `Read from file`. Sample values
+    /// come from our decoder (within ~2e-6 of Praat's fixed-point ones).
+    Praat,
 }
 
 impl DecodeOptions {
-    /// Trim the MP3 encoder delay and padding (gapless), so MP3 timestamps
-    /// match the original recording instead of the (delayed) legacy timing.
-    pub fn exact_mp3_timing(mut self, on: bool) -> Self {
-        self.exact_mp3_timing = on;
+    /// Choose the MP3 timing (see [`Mp3Timing`]).
+    pub fn mp3_timing(mut self, timing: Mp3Timing) -> Self {
+        self.mp3 = timing;
         self
+    }
+
+    /// `true`: [`Mp3Timing::Exact`]; `false`: [`Mp3Timing::Legacy`].
+    pub fn exact_mp3_timing(self, on: bool) -> Self {
+        self.mp3_timing(if on { Mp3Timing::Exact } else { Mp3Timing::Legacy })
+    }
+
+    /// The chosen MP3 timing.
+    pub fn mp3(&self) -> Mp3Timing {
+        self.mp3
     }
 }
 use crate::{PraatError, Result};
@@ -219,7 +245,8 @@ impl Sound {
     #[cfg(feature = "file-io")]
     fn from_file_symphonia<P: AsRef<Path>>(path: P, opts: &DecodeOptions) -> Result<Self> {
         let path = path.as_ref();
-        let mut format = Self::symphonia_open(&|| Self::file_stream(path), &|| Self::file_hint(path), opts)?;
+        let open = || Self::file_stream(path);
+        let (mut format, is_mpeg) = Self::symphonia_open(&open, &|| Self::file_hint(path), opts)?;
 
         // Get the default track
         let track = format
@@ -291,6 +318,11 @@ impl Sound {
                     all_samples.push(sum / channels as f64);
                 }
             }
+        }
+
+        if is_mpeg && opts.mp3 == Mp3Timing::Praat {
+            // Re-timing is per index, so the channel average can be re-timed.
+            all_samples = Self::praat_mp3_retime(&open, vec![all_samples])?.remove(0);
         }
 
         Ok(Self {
@@ -419,7 +451,7 @@ impl Sound {
         open: &dyn Fn() -> Result<MediaSourceStream>,
         hint: &dyn Fn() -> Hint,
         opts: &DecodeOptions,
-    ) -> Result<Box<dyn symphonia::core::formats::FormatReader>> {
+    ) -> Result<(Box<dyn symphonia::core::formats::FormatReader>, bool)> {
         use symphonia::core::codecs::{CODEC_TYPE_MP1, CODEC_TYPE_MP2, CODEC_TYPE_MP3};
         let probe = |gapless: bool| -> Result<Box<dyn symphonia::core::formats::FormatReader>> {
             let format_opts = FormatOptions {
@@ -435,10 +467,25 @@ impl Sound {
         let is_mpeg = format.default_track().is_some_and(|t| {
             matches!(t.codec_params.codec, CODEC_TYPE_MP1 | CODEC_TYPE_MP2 | CODEC_TYPE_MP3)
         });
-        if is_mpeg && !opts.exact_mp3_timing {
-            return probe(false);
+        if is_mpeg && opts.mp3 != Mp3Timing::Exact {
+            return Ok((probe(false)?, true));
         }
-        Ok(format)
+        Ok((format, is_mpeg))
+    }
+
+    /// For [`Mp3Timing::Praat`]: re-time decoded MPEG channels as Praat does.
+    #[cfg(feature = "decode")]
+    fn praat_mp3_retime(
+        open: &dyn Fn() -> Result<MediaSourceStream>,
+        channels: Vec<Vec<f64>>,
+    ) -> Result<Vec<Vec<f64>>> {
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        open()?.read_to_end(&mut bytes).map_err(PraatError::Io)?;
+        let layout = crate::praat_mp3::layout(&bytes).ok_or_else(|| {
+            PraatError::Analysis("Praat MP3 timing: no MPEG frame header found".to_string())
+        })?;
+        Ok(channels.iter().map(|c| crate::praat_mp3::apply(c, &layout)).collect())
     }
 
     /// Decode per-channel Sounds from any symphonia media stream (file or memory).
@@ -448,7 +495,7 @@ impl Sound {
         hint: &dyn Fn() -> Hint,
         opts: &DecodeOptions,
     ) -> Result<Vec<Self>> {
-        let mut format = Self::symphonia_open(open, hint, opts)?;
+        let (mut format, is_mpeg) = Self::symphonia_open(open, hint, opts)?;
 
         let track = format
             .default_track()
@@ -510,6 +557,10 @@ impl Sound {
                 let channel_idx = i % channels;
                 channel_samples[channel_idx].push(sample);
             }
+        }
+
+        if is_mpeg && opts.mp3 == Mp3Timing::Praat {
+            channel_samples = Self::praat_mp3_retime(open, channel_samples)?;
         }
 
         // Create a Sound for each channel
