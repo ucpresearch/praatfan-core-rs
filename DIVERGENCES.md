@@ -30,8 +30,9 @@ Last reviewed: 2026-11-02 (§8 re-measured with the `system-libm` feature);
 | 6 | HNR bandwidth on wideband (48 kHz) input | effectively band-limited | same as Praat | broadband | **No** |
 | 7 | Pipe `spectrogram`: too-short sound, `max_frequency <= 0` | errors | empty result / Nyquist (pipe only) | same as ours (shared spec) | **Yes** — interface choice, values unaffected |
 | 8 | Residual gaps found by `scripts/parity_sweep.py` | — | numerical floors (mostly math-library last bits; see `system-libm`) + too-short sounds return empty objects | n/a | documented, see §8 |
-| 10 | MP3 encoder delay and padding | kept (reader is late by its own, rate-dependent amount) | kept by default (late by the encoder delay, as before); trimmed with `exact_mp3_timing` | n/a | **No** by default — known bug kept for compatibility (see §10) |
 | 9 | Resampling sounds too long for wasm32 memory (browser WASM only, ~2^26+ samples) | whole-sound FFT low-pass | browser WASM: low-pass in overlapping chunks, < 1 16-bit LSB from Praat; native and V8 bundle: whole-sound like Praat | n/a | **Yes** — only where the whole-sound filter cannot run (see §9) |
+| 10 | MP3 encoder delay and padding | kept (reader is late by its own, rate-dependent amount) | kept by default (late by the encoder delay, as before); trimmed with `exact_mp3_timing` / pipe `"gapless": true` | n/a | **No** by default — known bug kept for compatibility (see §10) |
+| 11 | Pipe/library edge inputs (truncated WAV, a few out-of-range settings) | errors or warns | accepts (see §11) | n/a | documented, see §11 |
 
 ---
 
@@ -376,8 +377,35 @@ the behaviour of all earlier releases and the closer of the two to Praat.
 `from_bytes_channels_with`) trims instead (user decision, 2026-11-19). The
 pipe takes the shared top-level `"gapless"` key (`true` = trim, `false` =
 keep; absent = the engine's default, which is `false` here and `true` in the
-clean engine). Ogg Vorbis, which Praat cannot read, is always
-trimmed.
+clean engine). Trimming needs the delay and padding the encoder recorded
+(the LAME/Xing info tag); an MP3 without that tag decodes the same either
+way. Ogg Vorbis, which Praat cannot read, is always trimmed.
+
+## 11. Inputs Praat refuses or repairs (0.1.19)
+
+A few inputs give a result here where Praat errors or warns. None changes a
+result Praat also produces:
+
+- **Truncated WAV** (header claims more data than the file holds): Praat
+  pads the missing samples with zeros, to the header's length, and warns
+  ("File too small… Missing samples were set to zero"). We return only the
+  samples present, without a warning.
+- **Pipe `intensity` with `time_step < 0`**: Praat refuses ("Time step should
+  be zero (= automatic) or positive"); we treat it as automatic. (For pitch
+  and formants a negative time step means automatic in Praat too.)
+- **Pipe `formant_burg` with `pre_emphasis_from <= 0`**: Praat's form refuses;
+  we run the analysis, with the pre-emphasis coefficient `exp(-2π·f·dt)`
+  that value gives (1 at 0 Hz).
+- **`formant_burg` with a ceiling so low that the window holds too few
+  samples** (e.g. `max_formant_hz: 50`): Praat says "Window too short"; we
+  return frames with no formants (null).
+- **Pipe `spectrogram` with a `frequency_step` wider than the frequency
+  range**: Praat errors; we return `ok` with `n_freqs: 0` and `freqs: []`.
+- **Pipe `spectral_moments` / `band_energy` at a time whose window lies
+  outside the sound, or holds no sample**: null for that time (0.1.19; it used
+  to fall back to the whole sound's spectrum, or fail the request).
+- **Sounds shorter than an analysis window** return empty objects (§8);
+  Praat errors.
 
 ## Related documents
 

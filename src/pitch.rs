@@ -300,8 +300,6 @@ impl Pitch {
         method: PitchMethod,
         reference_override: Option<f64>,
     ) -> Self {
-        // Match Praat's parameter validation
-        let pitch_floor = pitch_floor.max(10.0);
         let pitch_ceiling = pitch_ceiling.min(0.5 / sound.dx());
 
         // Method-specific parameters
@@ -628,7 +626,6 @@ impl Pitch {
 
         // Match Praat's parameter validation (use first sound for timing)
         let sound = &sounds[0];
-        let pitch_floor = pitch_floor.max(10.0);
         let pitch_ceiling = pitch_ceiling.min(0.5 / sound.dx());
 
         // Method-specific parameters
@@ -823,7 +820,6 @@ impl Pitch {
         brent_depth: usize,
     ) -> Self {
         let sound = &sounds[0];
-        let pitch_floor = pitch_floor.max(10.0);
         let pitch_ceiling = pitch_ceiling.min(0.5 / sound.dx());
 
         let dx = sound.dx();
@@ -957,7 +953,6 @@ impl Pitch {
         brent_depth: usize,
         reference_override: Option<f64>,
     ) -> Self {
-        let pitch_floor = pitch_floor.max(10.0);
         let pitch_ceiling = pitch_ceiling.min(0.5 / sound.dx());
 
         let dx = sound.dx();

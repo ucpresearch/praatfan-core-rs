@@ -92,6 +92,9 @@ hnr_cc = sound.to_harmonicity_cc(0.01, 75.0, 0.1, 1.0)
 # Loading and creating
 Sound.from_file(path)                    # WAV, FLAC, MP3, OGG, NIST SPHERE (incl. shorten)
 Sound.from_file(path, exact_mp3_timing=True)  # MP3 without the encoder delay (see below)
+# A multi-channel file is averaged to mono. Praat keeps the channels and
+# analyses them together, so its pitch, HNR and spectrograms of a stereo file
+# differ from those of the average.
 Sound(samples, sample_rate)              # From a numpy array
 Sound.create_tone(frequency, duration, sample_rate, amplitude, phase)
 Sound.create_silence(duration, sample_rate)

@@ -3,6 +3,52 @@
 Notable changes to `praatfan-core-rs` (the crate) and `praatfan_gpl` (its
 Python bindings).
 
+## [Unreleased] (0.1.19)
+
+### Added
+
+- **Four Praat settings in the pipe**, shared with praatfan-core-clean
+  (its `docs/pipe-params-0119.md`; the clean engine shipped them in its
+  0.1.18). Each is optional; omitted, the output is unchanged.
+  - `formant_burg.max_num_formants` takes any positive multiple of 0.5 (5.5
+    = 11 LPC poles, as Praat); the result has `F1..F{floor(n)}`.
+  - `intensity.subtract_mean` (Praat's "Subtract mean", default true).
+  - `pitch_ac` / `pitch_cc` `max_candidates` (default 15, counting the
+    unvoiced candidate; at least 2).
+  - `pitch_ac` / `pitch_cc` `very_accurate` (default false): Praat's "Very
+    accurate" (AC: Gaussian window twice as long; CC: SINC700 peaks).
+  All match parselmouth 0.4.7 (pitch ≤ 1e-7 Hz, formants ≤ 1e-8 Hz,
+  intensity ≤ 2e-14 dB, frame grids identical).
+
+### Fixed
+
+- **Pitch floors below 10 Hz and intensity minimum pitch below 1 Hz** are
+  now honoured, as in Praat; they were silently raised to 10 Hz / 1 Hz,
+  giving a different frame grid (e.g. `pitch_ac` floor 5 Hz on a 1.6 s file:
+  18 frames, Praat 7). Affects pitch, harmonicity and intensity in every
+  binding. Sounds shorter than the resulting window return empty objects
+  (Praat errors). Floors ≥ 10 Hz / 1 Hz are unchanged. Very low floors make
+  the CC methods very slow, as in Praat.
+- **32-bit integer and 64-bit float WAV** decode at full precision (they went
+  through 32-bit floats, up to 3e-8 off). Now bit-identical to parselmouth,
+  like every other WAV and FLAC encoding, which are unchanged.
+- **Pipe `spectral_moments` / `band_energy`** return null for a time whose
+  window lies outside the sound or holds no sample. They used to return the
+  whole sound's spectrum there, or fail the request for a window shorter
+  than one sample.
+- **Pipe memory:** `sound` and `spectrogram` payloads are encoded in blocks
+  and the binary streams its response, halving peak memory (a 30-minute
+  44.1 kHz `sound` request: 2.9 → 1.45 GB, 4.1 → 2.6 s). New
+  `pipe::write_response_for_file`.
+
+### Documentation
+
+- DIVERGENCES.md §11 lists the inputs Praat refuses or repairs that we
+  accept (truncated WAV, a few out-of-range settings); `gapless: true` trims
+  only what the MP3 records (LAME/Xing tag); the Python README says
+  `from_file` averages channels; the WASM README lists
+  `from_bytes_channels_with`.
+
 ## [0.1.18] - 2026-12-15
 
 Adds the pipe features praatfan-core-clean ships in its 0.1.18, so R can

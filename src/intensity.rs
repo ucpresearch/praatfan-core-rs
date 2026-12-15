@@ -105,9 +105,6 @@ impl Intensity {
         time_step: f64,
         subtract_mean: bool,
     ) -> Self {
-        // Validate parameters
-        let min_pitch = min_pitch.max(1.0);
-
         // Praat uses these exact formulas:
         // logicalWindowDuration = 3.2 / pitchFloor
         // physicalWindowDuration = 2.0 * logicalWindowDuration = 6.4 / pitchFloor
@@ -122,6 +119,11 @@ impl Intensity {
         };
 
         let dx = 1.0 / sound.sample_rate();
+        // Too short (or min_pitch <= 0): empty, checked before the window is
+        // allocated. Praat accepts any positive minimum pitch.
+        if !(min_pitch > 0.0) || physical_window_duration > sound.num_samples() as f64 * dx {
+            return Self::new(Vec::new(), sound.start_time(), time_step, min_pitch);
+        }
         let half_window_duration = 0.5 * physical_window_duration;
         let half_window_samples = (half_window_duration / dx).floor() as i64;
         let window_num_samples = (2 * half_window_samples + 1) as usize;
@@ -247,7 +249,6 @@ impl Intensity {
         }
 
         let nchan = sounds.len();
-        let min_pitch = min_pitch.max(1.0);
         let logical_window_duration = 3.2 / min_pitch;
         let physical_window_duration = 2.0 * logical_window_duration;
         let time_step = if time_step <= 0.0 {
@@ -259,6 +260,11 @@ impl Intensity {
         // Use first channel for timing (all channels must have same sample rate/length)
         let sound = &sounds[0];
         let dx = 1.0 / sound.sample_rate();
+        // Too short (or min_pitch <= 0): empty, checked before the window is
+        // allocated. Praat accepts any positive minimum pitch.
+        if !(min_pitch > 0.0) || physical_window_duration > sound.num_samples() as f64 * dx {
+            return Self::new(Vec::new(), sound.start_time(), time_step, min_pitch);
+        }
         let half_window_duration = 0.5 * physical_window_duration;
         let half_window_samples = (half_window_duration / dx).floor() as i64;
         let window_num_samples = (2 * half_window_samples + 1) as usize;

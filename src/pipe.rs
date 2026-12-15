@@ -52,7 +52,6 @@ use crate::spectrum::Spectrum;
 use crate::window::WindowShape;
 
 /// Praat's default maximum number of pitch candidates per frame.
-const MAX_CANDIDATES: usize = 15;
 
 // ── Request ──────────────────────────────────────────────────────────
 
@@ -105,6 +104,13 @@ struct PitchParams {
     octave_jump_cost: f64,
     #[serde(default = "d_0_14")]
     voiced_unvoiced_cost: f64,
+    /// Praat's "Max. number of candidates", counting the unvoiced one.
+    #[serde(default = "d_15usize")]
+    max_candidates: usize,
+    /// Praat's "Very accurate": AC uses a Gaussian window twice as long
+    /// (AC_GAUSS), CC the accurate peak refinement (FCC_ACCURATE).
+    #[serde(default)]
+    very_accurate: bool,
 }
 
 #[derive(Deserialize)]
@@ -113,8 +119,10 @@ struct FormantParams {
     /// 0 = auto (25% of window length).
     #[serde(default)]
     time_step: f64,
-    #[serde(default = "d_5usize")]
-    max_num_formants: usize,
+    /// Any positive multiple of 0.5 (Praat's real-valued setting; 5.5 = 11
+    /// LPC poles). Results carry F1..F{floor(n)}.
+    #[serde(default = "d_5")]
+    max_num_formants: f64,
     #[serde(default = "d_5500")]
     max_formant_hz: f64,
     #[serde(default = "d_0_025")]
@@ -131,6 +139,9 @@ struct IntensityParams {
     /// 0 = auto (0.8/min_pitch).
     #[serde(default)]
     time_step: f64,
+    /// Praat's "Subtract mean".
+    #[serde(default = "d_true")]
+    subtract_mean: bool,
 }
 
 #[derive(Deserialize)]
@@ -221,7 +232,9 @@ fn d_0_025() -> f64 { 0.025 }
 fn d_0_01_step() -> f64 { 0.01 }
 fn d_0_1() -> f64 { 0.1 }
 fn d_2() -> f64 { 2.0 }
-fn d_5usize() -> usize { 5 }
+fn d_5() -> f64 { 5.0 }
+fn d_15usize() -> usize { 15 }
+fn d_true() -> bool { true }
 fn d_0_005() -> f64 { 0.005 }
 fn d_5000() -> f64 { 5000.0 }
 fn d_0_002() -> f64 { 0.002 }
@@ -321,15 +334,7 @@ struct SpectralMomentsResult {
 /// Run a request against the file named by its `wav_path`.
 #[cfg(feature = "file-io")]
 pub fn handle_request(input: &str) -> String {
-    respond(input, |req| {
-        let path = req
-            .wav_path
-            .as_deref()
-            .ok_or_else(|| "request must have a string 'wav_path'".to_string())?;
-        let channels = Sound::from_file_channels_with(path, &req.decode_options())
-            .map_err(|e| format!("failed to load {}: {}", path, e))?;
-        select_channel(channels, req.channel, path)
-    })
+    respond(input, load_file)
 }
 
 /// Run a request against an in-memory audio file. `wav_path`, if given, is
@@ -348,7 +353,7 @@ pub fn handle_request_bytes(bytes: &[u8], input: &str) -> String {
     })
 }
 
-/// Run a request against mono samples. `wav_path` and `channel` are refused.
+/// Run a request against mono samples. `wav_path`, `channel` and `gapless` are refused.
 pub fn handle_request_samples(samples: &[f64], sample_rate: f64, input: &str) -> String {
     respond(input, |req| {
         if req.wav_path.is_some() {
@@ -389,6 +394,36 @@ fn select_channel(channels: Vec<Sound>, channel: Option<usize>, name: &str) -> R
 }
 
 fn respond(input: &str, load: impl FnOnce(&PipeRequest) -> Result<Sound, String>) -> String {
+    let mut out = Vec::new();
+    respond_to(input, load, &mut out).expect("writing to a Vec cannot fail");
+    String::from_utf8(out).expect("serde_json writes UTF-8")
+}
+
+/// Like [`handle_request`], but writes the response (no trailing newline)
+/// straight to `out`, so a large response is never held twice in memory.
+/// Write errors are returned; the response itself always reports its own
+/// errors as `{"ok": false, ...}`.
+#[cfg(feature = "file-io")]
+pub fn write_response_for_file(input: &str, out: &mut impl std::io::Write) -> std::io::Result<()> {
+    respond_to(input, load_file, out)
+}
+
+#[cfg(feature = "file-io")]
+fn load_file(req: &PipeRequest) -> Result<Sound, String> {
+    let path = req
+        .wav_path
+        .as_deref()
+        .ok_or_else(|| "request must have a string 'wav_path'".to_string())?;
+    let channels = Sound::from_file_channels_with(path, &req.decode_options())
+        .map_err(|e| format!("failed to load {}: {}", path, e))?;
+    select_channel(channels, req.channel, path)
+}
+
+fn respond_to(
+    input: &str,
+    load: impl FnOnce(&PipeRequest) -> Result<Sound, String>,
+    out: &mut impl std::io::Write,
+) -> std::io::Result<()> {
     let outcome =
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| handle_inner(input, load)));
     let result = match outcome {
@@ -402,28 +437,24 @@ fn respond(input: &str, load: impl FnOnce(&PipeRequest) -> Result<Sound, String>
             Err(format!("internal error: {}", msg))
         }
     };
-    match result {
-        Ok(json) => json,
-        Err(e) => {
-            let resp = PipeResponse {
-                ok: false,
-                version: env!("CARGO_PKG_VERSION"),
-                error: Some(e),
-                duration: None,
-                sample_rate: None,
-                results: None,
-                warnings: Vec::new(),
-            };
-            serde_json::to_string(&resp)
-                .unwrap_or_else(|_| r#"{"ok":false,"error":"serialization failed"}"#.to_string())
-        }
-    }
+    let resp = result.unwrap_or_else(|e| PipeResponse {
+        ok: false,
+        version: env!("CARGO_PKG_VERSION"),
+        error: Some(e),
+        duration: None,
+        sample_rate: None,
+        results: None,
+        warnings: Vec::new(),
+    });
+    // Serializing plain values and strings cannot fail; only `out` can.
+    serde_json::to_writer(&mut *out, &resp).map_err(std::io::Error::from)?;
+    out.flush()
 }
 
 fn handle_inner(
     input: &str,
     load: impl FnOnce(&PipeRequest) -> Result<Sound, String>,
-) -> Result<String, String> {
+) -> Result<PipeResponse, String> {
     let req: PipeRequest =
         serde_json::from_str(input).map_err(|e| format!("invalid JSON request: {}", e))?;
     let sound = load(&req)?;
@@ -434,7 +465,7 @@ fn handle_inner(
         results.push(run_analysis(&sound, spec, i)?);
     }
 
-    let resp = PipeResponse {
+    Ok(PipeResponse {
         ok: true,
         version: env!("CARGO_PKG_VERSION"),
         error: None,
@@ -442,8 +473,7 @@ fn handle_inner(
         sample_rate: Some(sound.sample_rate()),
         results: Some(results),
         warnings,
-    };
-    serde_json::to_string(&resp).map_err(|e| format!("serialization failed: {}", e))
+    })
 }
 
 fn run_analysis(
@@ -507,17 +537,22 @@ fn pitch_analysis(
             p.pitch_floor, p.pitch_ceiling
         ));
     }
+    if p.max_candidates < 2 {
+        return Err(format!("requires max_candidates >= 2, got {}", p.max_candidates));
+    }
     // Praat's To Pitch (ac) / To Pitch (cc) defaults: 3 and 1 periods per window.
-    let periods_per_window = match method {
-        PitchMethod::AcHanning => 3.0,
-        _ => 1.0,
+    let (periods_per_window, method) = match (method, p.very_accurate) {
+        (PitchMethod::AcHanning, false) => (3.0, PitchMethod::AcHanning),
+        (PitchMethod::AcHanning, true) => (3.0, PitchMethod::AcGauss),
+        (_, false) => (1.0, PitchMethod::FccNormal),
+        (_, true) => (1.0, PitchMethod::FccAccurate),
     };
     let pitch = Pitch::from_sound_with_method(
         sound,
         p.time_step,
         p.pitch_floor,
         p.pitch_ceiling,
-        MAX_CANDIDATES,
+        p.max_candidates,
         p.silence_threshold,
         p.voicing_threshold,
         p.octave_cost,
@@ -545,14 +580,22 @@ fn pitch_analysis(
 
 fn formant_analysis(sound: &Sound, params: serde_json::Value) -> Result<serde_json::Value, String> {
     let p: FormantParams = parse(params)?;
-    if p.max_num_formants == 0 || p.max_formant_hz <= 0.0 || p.window_length <= 0.0 {
+    let twice = 2.0 * p.max_num_formants;
+    if !(twice.is_finite() && twice >= 1.0 && twice.fract() == 0.0) {
         return Err(format!(
-            "requires max_num_formants >= 1, max_formant_hz > 0, window_length > 0, \
-             got {} / {} / {}",
-            p.max_num_formants, p.max_formant_hz, p.window_length
+            "requires max_num_formants to be a positive multiple of 0.5, got {}",
+            p.max_num_formants
         ));
     }
-    let formant = sound.to_formant_burg(
+    if p.max_formant_hz <= 0.0 || p.window_length <= 0.0 {
+        return Err(format!(
+            "requires max_formant_hz > 0, window_length > 0, got {} / {}",
+            p.max_formant_hz, p.window_length
+        ));
+    }
+    let n_tracks = p.max_num_formants.floor() as usize;
+    let formant = crate::formant::Formant::from_sound_burg_f(
+        sound,
         p.time_step,
         p.max_num_formants,
         p.max_formant_hz,
@@ -563,7 +606,7 @@ fn formant_analysis(sound: &Sound, params: serde_json::Value) -> Result<serde_js
     let times: Vec<f64> = (0..n).map(|i| formant.get_time_from_frame(i)).collect();
     let n_formants: Vec<usize> = formant.frames().iter().map(|f| f.num_defined_formants()).collect();
     let mut tracks = BTreeMap::new();
-    for fnum in 1..=p.max_num_formants {
+    for fnum in 1..=n_tracks {
         let freqs: Vec<f64> = (0..n)
             .map(|i| formant.get_value_at_frame(fnum, i).unwrap_or(f64::NAN))
             .collect();
@@ -589,7 +632,8 @@ fn intensity_analysis(
     if p.min_pitch <= 0.0 {
         return Err(format!("requires min_pitch > 0, got {}", p.min_pitch));
     }
-    let intensity = sound.to_intensity(p.min_pitch, p.time_step);
+    let intensity =
+        crate::intensity::Intensity::from_sound(sound, p.min_pitch, p.time_step, p.subtract_mean);
     let times: Vec<f64> = (0..intensity.num_frames())
         .map(|i| intensity.get_time_from_frame(i))
         .collect();
@@ -630,14 +674,19 @@ fn harmonicity_analysis(
 
 /// Window a slice of the sound centered at `t` and transform it — clamped to
 /// the signal edges, mirroring the clean crate's `get_spectrum_at_time`.
-fn spectrum_at_time(sound: &Sound, t: f64, window_length: f64) -> Result<Spectrum, String> {
+/// The spectrum of the window centred on `t`, clipped to the sound. `None`
+/// (reported as null) when nothing of the window lies inside the sound or it
+/// holds no sample; `extract_part` would otherwise fall back to the whole
+/// sound (Praat's autowindow rule for an empty range).
+fn spectrum_at_time(sound: &Sound, t: f64, window_length: f64) -> Option<Spectrum> {
     let half = window_length / 2.0;
     let start = (t - half).max(0.0);
     let end = (t + half).min(sound.duration());
-    let part = sound
-        .extract_part(start, end, WindowShape::Rectangular, 1.0, false)
-        .map_err(|e| format!("cannot extract window at t={}: {}", t, e))?;
-    Ok(part.to_spectrum(true))
+    if !(start < end) {
+        return None;
+    }
+    let part = sound.extract_part(start, end, WindowShape::Rectangular, 1.0, false).ok()?;
+    Some(part.to_spectrum(true))
 }
 
 fn check_times(times: &[f64], window_length: f64) -> Result<(), String> {
@@ -666,11 +715,19 @@ fn spectral_moments_analysis(
         kurtosis: Vec::with_capacity(n),
     };
     for &t in &p.times {
-        let spectrum = spectrum_at_time(sound, t, p.window_length)?;
-        result.center_of_gravity.push(spectrum.get_center_of_gravity(p.power));
-        result.standard_deviation.push(spectrum.get_standard_deviation(p.power));
-        result.skewness.push(spectrum.get_skewness(p.power));
-        result.kurtosis.push(spectrum.get_kurtosis(p.power));
+        let (cog, sd, skew, kurt) = match spectrum_at_time(sound, t, p.window_length) {
+            Some(sp) => (
+                sp.get_center_of_gravity(p.power),
+                sp.get_standard_deviation(p.power),
+                sp.get_skewness(p.power),
+                sp.get_kurtosis(p.power),
+            ),
+            None => (f64::NAN, f64::NAN, f64::NAN, f64::NAN),
+        };
+        result.center_of_gravity.push(cog);
+        result.standard_deviation.push(sd);
+        result.skewness.push(skew);
+        result.kurtosis.push(kurt);
     }
     to_value(&result)
 }
@@ -683,7 +740,10 @@ fn band_energy_analysis(
     check_times(&p.times, p.window_length)?;
     let mut values = Vec::with_capacity(p.times.len());
     for &t in &p.times {
-        values.push(spectrum_at_time(sound, t, p.window_length)?.get_band_energy(p.f_min, p.f_max));
+        values.push(
+            spectrum_at_time(sound, t, p.window_length)
+                .map_or(f64::NAN, |sp| sp.get_band_energy(p.f_min, p.f_max)),
+        );
     }
     to_value(&ContourResult {
         r#type: "band_energy",
@@ -743,19 +803,10 @@ fn spectrogram_analysis(
     let times: Vec<f64> = frames.iter().map(|&i| spec.get_time_from_frame(i)).collect();
 
     let data = spec.values();
-    let width = if f32_out { 4 } else { 8 };
-    let mut bytes = Vec::with_capacity(frames.len() * n_freqs * width);
-    for &t in &frames {
-        for row in data.iter().take(n_freqs) {
-            if f32_out {
-                bytes.extend_from_slice(&(row[t] as f32).to_le_bytes());
-            } else {
-                bytes.extend_from_slice(&row[t].to_le_bytes());
-            }
-        }
-    }
+    let values = frames.iter().flat_map(|&t| data.iter().take(n_freqs).map(move |row| row[t]));
+    let power_b64 = base64_encode_values(ExactLen(values, frames.len() * n_freqs), f32_out);
 
-    to_value(&SpectrogramResult {
+    let value = to_value(&SpectrogramResult {
         r#type: "spectrogram",
         n_times: times.len(),
         n_freqs,
@@ -765,8 +816,9 @@ fn spectrogram_analysis(
         freqs,
         layout: "time-major",
         dtype,
-        power_b64: base64_encode(&bytes),
-    })
+        power_b64: String::new(),
+    })?;
+    Ok(with_string(value, "power_b64", power_b64))
 }
 
 fn parse_dtype(dtype: &str) -> Result<(&'static str, bool), String> {
@@ -812,31 +864,76 @@ fn sound_analysis(sound: &Sound, params: serde_json::Value) -> Result<serde_json
     let first = p.start_time.map_or(0, |a| first_true(&|i| centre(i) >= a));
     let end = p.end_time.map_or(n, |b| first_true(&|i| centre(i) > b));
     let selected = &samples[first..end.max(first)];
-
-    let mut bytes = Vec::with_capacity(selected.len() * if f32_out { 4 } else { 8 });
-    for &x in selected {
-        if f32_out {
-            bytes.extend_from_slice(&(x as f32).to_le_bytes());
-        } else {
-            bytes.extend_from_slice(&x.to_le_bytes());
-        }
-    }
-    to_value(&SoundResult {
+    let samples_b64 = base64_encode_values(selected.iter().copied(), f32_out);
+    let value = to_value(&SoundResult {
         r#type: "sound",
         sample_rate: sr,
         n_samples: selected.len(),
         first_sample: first,
         x1: centre(first),
         dtype,
-        samples_b64: base64_encode(&bytes),
-    })
+        samples_b64: String::new(),
+    })?;
+    Ok(with_string(value, "samples_b64", samples_b64))
 }
 
 /// Standard-alphabet, padded base64 with no line breaks.
+#[cfg(test)]
 fn base64_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    base64_append(&mut out, bytes);
+    out
+}
+
+/// Base64 of `values` as little-endian f64 (or f32), encoded in blocks so the
+/// raw bytes of a large payload never exist all at once.
+fn base64_encode_values(values: impl ExactSizeIterator<Item = f64>, f32_out: bool) -> String {
+    // A multiple of 3 (and of 4 and 8), so the blocks' encodings concatenate.
+    const BLOCK: usize = 3 * 8 * 1024;
+    let width = if f32_out { 4 } else { 8 };
+    let mut out = String::with_capacity((values.len() * width).div_ceil(3) * 4);
+    let mut buf = Vec::with_capacity(BLOCK);
+    for x in values {
+        if f32_out {
+            buf.extend_from_slice(&(x as f32).to_le_bytes());
+        } else {
+            buf.extend_from_slice(&x.to_le_bytes());
+        }
+        if buf.len() == BLOCK {
+            base64_append(&mut out, &buf);
+            buf.clear();
+        }
+    }
+    base64_append(&mut out, &buf);
+    out
+}
+
+/// An iterator with a known length (`flat_map` does not report one).
+struct ExactLen<I>(I, usize);
+
+impl<I: Iterator<Item = f64>> Iterator for ExactLen<I> {
+    type Item = f64;
+    fn next(&mut self) -> Option<f64> {
+        let x = self.0.next()?;
+        self.1 -= 1;
+        Some(x)
+    }
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        (self.1, Some(self.1))
+    }
+}
+
+impl<I: Iterator<Item = f64>> ExactSizeIterator for ExactLen<I> {}
+
+/// Put a large string into a serialized result by moving it, not copying.
+fn with_string(mut value: serde_json::Value, key: &str, s: String) -> serde_json::Value {
+    value[key] = serde_json::Value::String(s);
+    value
+}
+
+fn base64_append(out: &mut String, bytes: &[u8]) {
     const ALPHABET: &[u8; 64] =
         b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
         let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
@@ -845,7 +942,6 @@ fn base64_encode(bytes: &[u8]) -> String {
         out.push(if chunk.len() > 1 { ALPHABET[(n >> 6) as usize & 63] as char } else { '=' });
         out.push(if chunk.len() > 2 { ALPHABET[n as usize & 63] as char } else { '=' });
     }
-    out
 }
 
 // ── Tests ────────────────────────────────────────────────────────────
@@ -1281,5 +1377,117 @@ mod tests {
         let resp: serde_json::Value =
             serde_json::from_str(&handle_request_bytes(b"not audio", r#"{"analyses": []}"#)).unwrap();
         assert_eq!(resp["ok"], false);
+    }
+
+    // ── Praat settings shared with praatfan-core-clean (pipe-params-0119) ──
+
+    #[test]
+    fn praat_settings_defaults_unchanged() {
+        let pairs = [
+            (r#"{"type": "pitch_ac"}"#, r#"{"type": "pitch_ac", "max_candidates": 15, "very_accurate": false}"#),
+            (r#"{"type": "pitch_cc"}"#, r#"{"type": "pitch_cc", "max_candidates": 15, "very_accurate": false}"#),
+            (r#"{"type": "intensity"}"#, r#"{"type": "intensity", "subtract_mean": true}"#),
+            (r#"{"type": "formant_burg"}"#, r#"{"type": "formant_burg", "max_num_formants": 5.0}"#),
+            (r#"{"type": "formant_burg", "max_num_formants": 4}"#, r#"{"type": "formant_burg", "max_num_formants": 4.0}"#),
+        ];
+        for (a, b) in pairs {
+            let (ra, rb) = (request(&format!("[{}]", a)), request(&format!("[{}]", b)));
+            assert_eq!(ra["ok"], true, "{}", ra);
+            assert_eq!(ra["results"], rb["results"], "{} vs {}", a, b);
+        }
+    }
+
+    #[test]
+    fn praat_settings_take_effect() {
+        // 5.5 formants: 11 poles, keys F1..F5 only.
+        let r = &request(r#"[{"type": "formant_burg", "max_num_formants": 5.5}]"#)["results"][0];
+        assert!(r.get("F5").is_some() && r.get("B5").is_some() && r.get("F6").is_none(), "{}", r);
+        let r5 = &request(r#"[{"type": "formant_burg"}]"#)["results"][0];
+        assert_ne!(r["F1"], r5["F1"]);
+        assert!(r["n_formants"].as_array().unwrap().iter().all(|n| n.as_u64().unwrap() <= 5));
+        // 0.5 formants: one pole, no formant keys.
+        let r = &request(r#"[{"type": "formant_burg", "max_num_formants": 0.5}]"#)["results"][0];
+        assert!(r.get("F1").is_none(), "{}", r);
+        // Very accurate AC: Gaussian window twice as long (Praat 6.1.38: 156
+        // frames from 0.041 s on this 1.632 s file, vs 160 from 0.021 s).
+        let r = &request(r#"[{"type": "pitch_ac", "very_accurate": true}]"#)["results"][0];
+        let t = r["times"].as_array().unwrap();
+        assert_eq!(t.len(), 156);
+        assert!((t[0].as_f64().unwrap() - 0.041).abs() < 1e-9, "{}", t[0]);
+        // Each setting changes something.
+        for (a, b) in [
+            (r#"{"type": "pitch_cc"}"#, r#"{"type": "pitch_cc", "very_accurate": true}"#),
+            (r#"{"type": "pitch_ac", "pitch_ceiling": 150}"#, r#"{"type": "pitch_ac", "pitch_ceiling": 150, "max_candidates": 2}"#),
+            (r#"{"type": "intensity"}"#, r#"{"type": "intensity", "subtract_mean": false}"#),
+        ] {
+            let (ra, rb) = (request(&format!("[{}]", a)), request(&format!("[{}]", b)));
+            assert_eq!(rb["ok"], true, "{}", rb);
+            assert_ne!(ra["results"], rb["results"], "{} should differ from {}", b, a);
+        }
+    }
+
+    #[test]
+    fn praat_settings_errors() {
+        for bad in [
+            r#"{"type": "formant_burg", "max_num_formants": 5.3}"#,
+            r#"{"type": "formant_burg", "max_num_formants": 0}"#,
+            r#"{"type": "formant_burg", "max_num_formants": -1.5}"#,
+            r#"{"type": "pitch_ac", "max_candidates": 1}"#,
+            r#"{"type": "pitch_cc", "max_candidates": 2.5}"#,
+            r#"{"type": "pitch_cc", "max_candidates": -3}"#,
+            r#"{"type": "pitch_ac", "very_accurate": 1}"#,
+            r#"{"type": "intensity", "subtract_mean": "yes"}"#,
+            r#"{"type": "harmonicity_ac", "very_accurate": true}"#,
+            r#"{"type": "harmonicity_cc", "max_candidates": 4}"#,
+        ] {
+            let resp = request(&format!("[{}]", bad));
+            assert_eq!(resp["ok"], false, "{} should fail", bad);
+            assert!(resp["error"].as_str().unwrap().contains("analyses[0]"), "{}", resp["error"]);
+        }
+    }
+
+    #[test]
+    fn spectral_windows_outside_the_sound_are_null() {
+        let resp = request(
+            r#"[{"type": "spectral_moments", "times": [0.5, 5.0, -3.0, 1.6446]},
+                {"type": "band_energy", "times": [0.5, 5.0], "f_max": 4000},
+                {"type": "spectral_moments", "times": [0.5], "window_length": 1e-6}]"#,
+        );
+        assert_eq!(resp["ok"], true, "{}", resp);
+        let cog = resp["results"][0]["center_of_gravity"].as_array().unwrap();
+        assert!(cog[0].is_f64());
+        assert!(cog[1..].iter().all(|v| v.is_null()), "{:?}", cog);
+        let be = resp["results"][1]["values"].as_array().unwrap();
+        assert!(be[0].is_f64() && be[1].is_null(), "{:?}", be);
+        assert!(resp["results"][2]["center_of_gravity"][0].is_null());
+    }
+
+    #[test]
+    fn low_pitch_floors_follow_praat() {
+        // Praat 6.1.38 on this 1.632 s file: floors below 10 Hz are honoured
+        // (they used to be raised to 10 Hz), and a window longer than the
+        // sound gives an empty result here (Praat refuses).
+        for (an, key, v, n) in [
+            ("pitch_ac", "pitch_floor", 5.0, 7),
+            ("pitch_ac", "pitch_floor", 1.0, 0),
+            ("pitch_cc", "pitch_floor", 5.0, 25),
+            ("harmonicity_ac", "min_pitch", 6.0, 14),
+            ("harmonicity_cc", "min_pitch", 3.0, 97),
+        ] {
+            let resp = request(&format!(r#"[{{"type": {:?}, {:?}: {}}}]"#, an, key, v));
+            assert_eq!(resp["ok"], true, "{}", resp);
+            assert_eq!(resp["results"][0]["times"].as_array().unwrap().len(), n, "{} {}", an, v);
+        }
+    }
+
+    #[test]
+    fn block_base64_matches_whole_encoding() {
+        for n in [0usize, 1, 2, 3, 3071, 3072, 3073, 10_000] {
+            let xs: Vec<f64> = (0..n).map(|i| (i as f64 * 0.37).sin()).collect();
+            let b64: Vec<u8> = xs.iter().flat_map(|x| x.to_le_bytes()).collect();
+            let b32: Vec<u8> = xs.iter().flat_map(|&x| (x as f32).to_le_bytes()).collect();
+            assert_eq!(base64_encode_values(xs.iter().copied(), false), base64_encode(&b64), "{}", n);
+            assert_eq!(base64_encode_values(xs.iter().copied(), true), base64_encode(&b32), "{}", n);
+        }
     }
 }

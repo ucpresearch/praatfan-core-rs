@@ -33,7 +33,7 @@ pub fn pipe_request_bytes(file_bytes: &[u8], json: &str) -> String {
     praatfan_core::pipe::handle_request_bytes(file_bytes, json)
 }
 
-/// Run a pipe request against mono samples; `wav_path` and `channel` are refused.
+/// Run a pipe request against mono samples; `wav_path`, `channel` and `gapless` are refused.
 #[cfg(feature = "pipe")]
 #[wasm_bindgen]
 pub fn pipe_request_samples(samples: &[f64], sample_rate: f64, json: &str) -> String {

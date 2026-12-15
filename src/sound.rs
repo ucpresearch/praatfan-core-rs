@@ -277,16 +277,17 @@ impl Sound {
             let spec = *decoded.spec();
             let num_frames = decoded.frames();
 
-            let mut sample_buf = SampleBuffer::<f32>::new(num_frames as u64, spec);
+            // f64, not f32: 32-bit integer and 64-bit float PCM need it.
+            let mut sample_buf = SampleBuffer::<f64>::new(num_frames as u64, spec);
             sample_buf.copy_interleaved_ref(decoded);
-            let samples_f32 = sample_buf.samples();
+            let samples = sample_buf.samples();
 
-            // Convert to mono and f64
+            // Convert to mono
             if channels == 1 {
-                all_samples.extend(samples_f32.iter().map(|&s| s as f64));
+                all_samples.extend_from_slice(samples);
             } else {
-                for chunk in samples_f32.chunks(channels) {
-                    let sum: f64 = chunk.iter().map(|&s| s as f64).sum();
+                for chunk in samples.chunks(channels) {
+                    let sum: f64 = chunk.iter().sum();
                     all_samples.push(sum / channels as f64);
                 }
             }
@@ -500,14 +501,14 @@ impl Sound {
             let spec = *decoded.spec();
             let num_frames = decoded.frames();
 
-            let mut sample_buf = SampleBuffer::<f32>::new(num_frames as u64, spec);
+            // f64, not f32: 32-bit integer and 64-bit float PCM need it.
+            let mut sample_buf = SampleBuffer::<f64>::new(num_frames as u64, spec);
             sample_buf.copy_interleaved_ref(decoded);
-            let samples_f32 = sample_buf.samples();
 
             // Deinterleave into separate channels
-            for (i, sample) in samples_f32.iter().enumerate() {
+            for (i, &sample) in sample_buf.samples().iter().enumerate() {
                 let channel_idx = i % channels;
-                channel_samples[channel_idx].push(*sample as f64);
+                channel_samples[channel_idx].push(sample);
             }
         }
 

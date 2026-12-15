@@ -169,6 +169,9 @@ sound.end_time         // number
 new Sound(Float64Array samples, sampleRate)
 Sound.from_bytes_channels(Uint8Array bytes, ext)  // Array of Sound, one per channel
                                              // (our decoders, file's own rate; ext is a hint, may be "")
+Sound.from_bytes_channels_with(Uint8Array bytes, ext, exactMp3Timing)
+                                             // same; exactMp3Timing = true trims the MP3
+                                             // encoder delay/padding (see DIVERGENCES.md §10)
 
 // Methods
 sound.samples()                              // Float64Array

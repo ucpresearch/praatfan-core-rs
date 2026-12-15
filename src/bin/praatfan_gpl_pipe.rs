@@ -1,6 +1,6 @@
 //! praatfan-gpl-pipe: reads one JSON request from stdin, writes one JSON response to stdout.
 
-use std::io::Read;
+use std::io::{Read, Write};
 
 const HELP: &str = r#"praatfan-gpl-pipe — JSON stdin → JSON stdout acoustic analysis
 
@@ -24,16 +24,21 @@ ANALYSES (defaults shown):
     pitch_ac / pitch_cc
         time_step 0 (auto), pitch_floor 75, pitch_ceiling 600,
         voicing_threshold 0.45, silence_threshold 0.03, octave_cost 0.01,
-        octave_jump_cost 0.35, voiced_unvoiced_cost 0.14
+        octave_jump_cost 0.35, voiced_unvoiced_cost 0.14,
+        max_candidates 15 (counts the unvoiced candidate; >= 2; Praat raises it
+        to floor(ceiling/floor) when lower), very_accurate false (true: Praat's
+        "Very accurate", Gaussian window twice as long for ac)
         → times[], frequencies[] (0 = unvoiced), strengths[]
 
     formant_burg
-        time_step 0 (auto), max_num_formants 5, max_formant_hz 5500,
-        window_length 0.025, pre_emphasis_from 50
-        → times[], n_formants[], F1..Fk[], B1..Bk[] (null = not found)
+        time_step 0 (auto), max_num_formants 5 (any positive multiple of 0.5;
+        5.5 = 11 LPC poles), max_formant_hz 5500, window_length 0.025,
+        pre_emphasis_from 50
+        → times[], n_formants[], F1..Fk[], B1..Bk[] with k = floor(max_num_formants)
+          (null = not found)
 
     intensity
-        min_pitch 100, time_step 0 (auto)
+        min_pitch 100, time_step 0 (auto), subtract_mean true
         → times[], values[] (dB)
 
     harmonicity_ac / harmonicity_cc
@@ -44,10 +49,11 @@ ANALYSES (defaults shown):
     spectral_moments
         times[] (required), window_length 0.025, power 2
         → times[], center_of_gravity[], standard_deviation[], skewness[], kurtosis[]
+          (null where the window lies outside the sound or holds no sample)
 
     band_energy
         times[] (required), window_length 0.025, f_min 0, f_max 0 (0 = Nyquist)
-        → times[], values[] (Pa²·s, as Praat's "Get band energy")
+        → times[], values[] (Pa²·s, as Praat's "Get band energy"; null as above)
 
     spectrogram
         window_length 0.005, max_frequency 5000 (<= 0 or > Nyquist = Nyquist),
@@ -70,6 +76,9 @@ RESPONSE:
       "warnings": [...] }               // warnings omitted when empty
     { "ok": false, "version": "...", "error": "..." } on any failure.
     Non-finite values (absent formants, undefined moments) are JSON null.
+    A sound shorter than an analysis window gives empty arrays (Praat errors).
+    Any positive pitch floor / min_pitch is accepted, as in Praat; very low
+    values make the cc methods very slow (window and lag range both grow).
 
 EXAMPLES:
     echo '{"wav_path":"audio.wav","analyses":[{"type":"pitch_ac"}]}' | praatfan-gpl-pipe
@@ -105,5 +114,15 @@ fn main() {
         std::process::exit(1);
     });
 
-    println!("{}", praatfan_core::pipe::handle_request(&input));
+    // Stream the response: a large `sound`/`spectrogram` payload is not
+    // copied into one more string first.
+    let stdout = std::io::stdout();
+    let mut out = std::io::BufWriter::new(stdout.lock());
+    let written = praatfan_core::pipe::write_response_for_file(&input, &mut out)
+        .and_then(|()| out.write_all(b"\n"))
+        .and_then(|()| out.flush());
+    if let Err(e) = written {
+        eprintln!("failed to write the response: {}", e);
+        std::process::exit(1);
+    }
 }
