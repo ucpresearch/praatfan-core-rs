@@ -3,11 +3,11 @@
 Notable changes to `praatfan-core-rs` (the crate) and `praatfan_gpl` (its
 Python bindings).
 
-## [0.1.18-rc1] - 2026-12-03
+## [0.1.18] - 2026-12-15
 
-Release candidate: a GitHub pre-release, not on PyPI. Adds the pipe
-features praatfan-core-clean ships in its 0.1.18, so R can use them with
-either engine. No existing output changes.
+Adds the pipe features praatfan-core-clean ships in its 0.1.18, so R can
+use them with either engine. No existing output changes. (Release
+candidate: 0.1.18-rc1, 2026-12-03.)
 
 ### Added
 
@@ -21,8 +21,9 @@ either engine. No existing output changes.
   FLAC, Ogg and SPHERE; MP3 differs by the encoder delay (DIVERGENCES.md
   §10) unless `gapless` is set.
 - **Pipe request key `gapless`** (top level, next to `channel`; shared with
-  praatfan-core-clean): `true` trims the MP3 encoder delay and padding,
-  `false` keeps them as Praat does. Absent or `null` keeps this engine's
+  praatfan-core-clean): `true` trims the MP3 encoder delay and padding
+  when the file records them (LAME/Xing info tag), `false` keeps them as
+  before. Absent or `null` keeps this engine's
   default (`false`), so no existing result changes. Other formats decode the
   same either way. Refused with in-memory samples. This is the pipe's form
   of `exact_mp3_timing`.
