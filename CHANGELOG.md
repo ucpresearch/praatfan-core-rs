@@ -43,6 +43,8 @@ Python bindings).
   window lies outside the sound or holds no sample. They used to return the
   whole sound's spectrum there, or fail the request for a window shorter
   than one sample.
+- The WAV fallback reader returns an error instead of panicking on a read
+  error partway through a file (Python saw a `PanicException`).
 - **Pipe memory:** `sound` and `spectrogram` payloads are encoded in blocks
   and the binary streams its response, halving peak memory (a 30-minute
   44.1 kHz `sound` request: 2.9 → 1.45 GB, 4.1 → 2.6 s). New

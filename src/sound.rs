@@ -375,7 +375,7 @@ impl Sound {
         let samples: Vec<f64> = match spec.sample_format {
             hound::SampleFormat::Int => {
                 let max_value = (1_i64 << (spec.bits_per_sample - 1)) as f64;
-                let int_samples: Vec<i32> = reader.into_samples::<i32>().map(|s| s.unwrap()).collect();
+                let int_samples = reader.into_samples::<i32>().collect::<std::result::Result<Vec<i32>, _>>()?;
 
                 // Convert to mono and normalize
                 if channels == 1 {
@@ -391,8 +391,8 @@ impl Sound {
                 }
             }
             hound::SampleFormat::Float => {
-                let float_samples: Vec<f32> =
-                    reader.into_samples::<f32>().map(|s| s.unwrap()).collect();
+                let float_samples =
+                    reader.into_samples::<f32>().collect::<std::result::Result<Vec<f32>, _>>()?;
 
                 if channels == 1 {
                     float_samples.iter().map(|&s| s as f64).collect()
@@ -641,14 +641,14 @@ impl Sound {
                 let max_value = (1_i64 << (spec.bits_per_sample - 1)) as f64;
                 reader
                     .into_samples::<i32>()
-                    .map(|s| s.unwrap() as f64 / max_value)
-                    .collect()
+                    .map(|s| s.map(|v| v as f64 / max_value))
+                    .collect::<std::result::Result<Vec<f64>, _>>()?
             }
             hound::SampleFormat::Float => {
                 reader
                     .into_samples::<f32>()
-                    .map(|s| s.unwrap() as f64)
-                    .collect()
+                    .map(|s| s.map(|v| v as f64))
+                    .collect::<std::result::Result<Vec<f64>, _>>()?
             }
         };
 
