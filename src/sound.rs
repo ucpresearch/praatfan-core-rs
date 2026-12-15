@@ -29,12 +29,10 @@ use crate::window::WindowShape;
 /// Ogg Vorbis and other formats that record encoder delay/padding are always
 /// decoded gaplessly, so they line up with the original recording.
 ///
-/// **MP3 keeps a known timing bug by default, for Praat compatibility.** An MP3
-/// carries the encoder's delay (e.g. 1105 samples for LAME/ffmpeg) and end
-/// padding; by default we keep them, so the audio starts that much late and
-/// runs long, as in all earlier releases. Praat's own MP3 reader is also late
-/// (by a different, rate-dependent amount), and the default stays closer to it.
-/// Choose another timing with [`DecodeOptions::mp3_timing`]: see [`Mp3Timing`].
+/// **MP3 follows Praat by default** (since 0.1.19): the same number of samples,
+/// at the same times, as Praat's `Read from file`, which drops its own fixed
+/// delay rather than the encoder's. Choose another timing with
+/// [`DecodeOptions::mp3_timing`]: see [`Mp3Timing`].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DecodeOptions {
     mp3: Mp3Timing,
@@ -43,10 +41,9 @@ pub struct DecodeOptions {
 /// How MP3 (MPEG audio) is lined up in time. Other formats are unaffected.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Mp3Timing {
-    /// Untrimmed, as in all releases before 0.1.17: the encoder delay and
-    /// padding stay in (the audio starts e.g. 1105 samples late). The default;
-    /// a known bug kept for compatibility.
-    #[default]
+    /// Untrimmed, as in all releases before 0.1.19: the encoder delay and
+    /// padding stay in (the audio starts e.g. 1105 samples late). The default
+    /// until 0.1.18.
     Legacy,
     /// Trim the encoder delay and padding recorded in the file (LAME/Xing
     /// info tag), giving the original recording's timestamps. A file without
@@ -54,7 +51,10 @@ pub enum Mp3Timing {
     Exact,
     /// Praat's own MP3 start and length (Praat 6.1.38, libmad): the same
     /// number of samples at the same times as `Read from file`. Sample values
-    /// come from our decoder (within ~2e-6 of Praat's fixed-point ones).
+    /// come from our decoder (within ~2e-6 of Praat's fixed-point ones). The
+    /// default since 0.1.19. A stream whose frames cannot be laid out (e.g.
+    /// free-format bitrate) falls back to [`Mp3Timing::Legacy`].
+    #[default]
     Praat,
 }
 
@@ -65,9 +65,9 @@ impl DecodeOptions {
         self
     }
 
-    /// `true`: [`Mp3Timing::Exact`]; `false`: [`Mp3Timing::Legacy`].
+    /// `true`: [`Mp3Timing::Exact`]; `false`: the default ([`Mp3Timing::Praat`]).
     pub fn exact_mp3_timing(self, on: bool) -> Self {
-        self.mp3_timing(if on { Mp3Timing::Exact } else { Mp3Timing::Legacy })
+        self.mp3_timing(if on { Mp3Timing::Exact } else { Mp3Timing::default() })
     }
 
     /// The chosen MP3 timing.
@@ -482,10 +482,12 @@ impl Sound {
         use std::io::Read;
         let mut bytes = Vec::new();
         open()?.read_to_end(&mut bytes).map_err(PraatError::Io)?;
-        let layout = crate::praat_mp3::layout(&bytes).ok_or_else(|| {
-            PraatError::Analysis("Praat MP3 timing: no MPEG frame header found".to_string())
-        })?;
-        Ok(channels.iter().map(|c| crate::praat_mp3::apply(c, &layout)).collect())
+        // No frame layout (e.g. free-format bitrate): keep the untrimmed
+        // timing rather than fail to read a file earlier releases read.
+        Ok(match crate::praat_mp3::layout(&bytes) {
+            Some(layout) => channels.iter().map(|c| crate::praat_mp3::apply(c, &layout)).collect(),
+            None => channels,
+        })
     }
 
     /// Decode per-channel Sounds from any symphonia media stream (file or memory).

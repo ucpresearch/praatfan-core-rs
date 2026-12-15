@@ -70,8 +70,8 @@ impl Sound {
     /// @param extension - Format hint such as "wav" or "flac" (may be empty)
     /// @returns Array of Sound, one per channel
     ///
-    /// MP3 keeps the legacy (encoder-delayed) timing; see
-    /// `from_bytes_channels_with` for exact MP3 timestamps.
+    /// MP3 follows Praat's own start and length (since 0.1.19); see
+    /// `from_bytes_channels_timing` for the other timings.
     #[cfg(feature = "decode")]
     pub fn from_bytes_channels(bytes: &[u8], extension: &str) -> Result<js_sys::Array, JsError> {
         Self::from_bytes_channels_with(bytes, extension, false)
@@ -80,10 +80,9 @@ impl Sound {
     /// `from_bytes_channels` with decode options.
     ///
     /// @param exact_mp3_timing - Trim the MP3 encoder delay and padding so
-    ///   timestamps match the original recording. With `false` (the
-    ///   `from_bytes_channels` default) MP3 keeps the legacy timing, e.g.
-    ///   1105 samples late for LAME/ffmpeg: a known bug kept for Praat
-    ///   compatibility. Ogg Vorbis is always trimmed.
+    ///   timestamps match the original recording. With `false`, the
+    ///   `from_bytes_channels` default (Praat's MP3 timing since 0.1.19).
+    ///   Ogg Vorbis is always trimmed.
     #[cfg(feature = "decode")]
     pub fn from_bytes_channels_with(
         bytes: &[u8],
@@ -103,10 +102,11 @@ impl Sound {
 
     /// `from_bytes_channels` with a choice of MP3 timing.
     ///
-    /// @param mp3_timing - "legacy" (as `from_bytes_channels`), "exact"
-    ///   (as `from_bytes_channels_with(..., true)`) or "praat": Praat's own
+    /// @param mp3_timing - "praat" (as `from_bytes_channels`): Praat's own
     ///   MP3 start and length, so the sound has as many samples, at the same
-    ///   times, as Praat's `Read from file` (values within ~2e-6).
+    ///   times, as Praat's `Read from file` (values within ~2e-6); "exact"
+    ///   (as `from_bytes_channels_with(..., true)`); or "legacy", the
+    ///   untrimmed timing of earlier releases.
     #[cfg(feature = "decode")]
     pub fn from_bytes_channels_timing(
         bytes: &[u8],

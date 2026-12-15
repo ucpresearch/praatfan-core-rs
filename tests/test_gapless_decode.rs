@@ -1,6 +1,6 @@
 //! Gapless decoding: Ogg Vorbis always lines up with the source WAV; MP3 does
-//! with `DecodeOptions::exact_mp3_timing`, and otherwise keeps the legacy
-//! (delayed) timing for Praat compatibility.
+//! with `DecodeOptions::exact_mp3_timing`, follows Praat's own timing by
+//! default (0.1.19), and keeps the untrimmed timing with `Mp3Timing::Legacy`.
 //!
 //! `one_two_three_four_five_lame.mp3` is an ffmpeg/LAME encode (128 kb/s) of
 //! `one_two_three_four_five.wav`. Without gapless decoding the MP3 comes out
@@ -56,16 +56,31 @@ fn mp3_exact_timing_is_gapless() {
 }
 
 #[test]
-fn mp3_default_keeps_legacy_timing() {
+fn mp3_legacy_timing_is_untrimmed() {
+    let legacy = DecodeOptions::default().mp3_timing(Mp3Timing::Legacy);
     let name = format!("{FIX}one_two_three_four_five_lame.mp3");
     let wav = Sound::from_file(format!("{FIX}one_two_three_four_five.wav")).unwrap();
-    let mp3 = Sound::from_file(&name).unwrap();
+    let mp3 = Sound::from_file_with(&name, &legacy).unwrap();
     assert_eq!(mp3.samples().len(), wav.samples().len() + 1152);
     let c = corr_at(wav.samples(), mp3.samples(), 1105);
     assert!(c > 0.99, "legacy MP3 should be 1105 samples late (corr {c})");
     let bytes = std::fs::read(&name).unwrap();
-    let mem = Sound::from_bytes_channels(&bytes, Some("mp3")).unwrap();
+    let mem = Sound::from_bytes_channels_with(&bytes, Some("mp3"), &legacy).unwrap();
     assert_eq!(mem[0].samples(), mp3.samples());
+}
+
+#[test]
+fn mp3_default_is_praat_timing() {
+    assert_eq!(DecodeOptions::default().mp3(), Mp3Timing::Praat);
+    assert_eq!(DecodeOptions::default().exact_mp3_timing(false).mp3(), Mp3Timing::Praat);
+    let name = format!("{FIX}one_two_three_four_five_lame.mp3");
+    let praat = DecodeOptions::default().mp3_timing(Mp3Timing::Praat);
+    assert_eq!(
+        Sound::from_file(&name).unwrap().samples(),
+        Sound::from_file_with(&name, &praat).unwrap().samples()
+    );
+    let bytes = std::fs::read(&name).unwrap();
+    assert_eq!(Sound::from_bytes_channels(&bytes, Some("mp3")).unwrap()[0].samples().len(), 39695);
 }
 
 #[test]
@@ -88,7 +103,8 @@ fn mp3_praat_timing() {
         ("one_two_three_four_five.mp3", 38543, false),
     ] {
         let path = format!("{FIX}{name}");
-        let legacy = Sound::from_file(&path).unwrap();
+        let legacy =
+            Sound::from_file_with(&path, &DecodeOptions::default().mp3_timing(Mp3Timing::Legacy)).unwrap();
         let p = Sound::from_file_with(&path, &praat).unwrap();
         assert_eq!(p.samples().len(), n, "{name}");
         // Index i of Praat's sound is index i + 625 - lead of ours.

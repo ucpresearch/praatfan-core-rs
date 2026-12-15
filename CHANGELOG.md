@@ -20,12 +20,22 @@ Python bindings).
   All match parselmouth 0.4.7 (pitch ≤ 1e-7 Hz, formants ≤ 1e-8 Hz,
   intensity ≤ 2e-14 dB, frame grids identical).
 - **Praat's own MP3 timing**: `Mp3Timing::Praat` (Rust
-  `DecodeOptions::mp3_timing`), Python `from_file(..., mp3_timing="praat")`,
-  WASM `Sound.from_bytes_channels_timing(bytes, ext, "praat")`, and the
-  pipe's shared `"gapless": "praat"`. The sound has as many samples, at the
-  same times, as Praat's `Read from file` (exact length on 9 test channels;
-  values within 1.6e-6, from our decoder rather than libmad). The default
-  MP3 timing is unchanged. See DIVERGENCES.md §10.
+  `DecodeOptions::mp3_timing`), Python `from_file(..., mp3_timing=...)`,
+  WASM `Sound.from_bytes_channels_timing(bytes, ext, ...)`, and the pipe's
+  shared `"gapless": "praat"`. The sound has as many samples, at the same
+  times, as Praat's `Read from file` (exact length on 9 test channels;
+  values within 1.6e-6, from our decoder rather than libmad, so not
+  bit-identical). See DIVERGENCES.md §10.
+
+### Changed
+
+- **MP3 now follows Praat's timing by default** (user decision). Every MP3
+  result changes: the sound starts and ends where Praat's does instead of
+  carrying the encoder delay (e.g. 1105 samples late) and padding. The old
+  timing stays available as `Mp3Timing::Legacy`, Python
+  `mp3_timing="legacy"`, WASM `from_bytes_channels_timing(..., "legacy")`,
+  and pipe `"gapless": false`. `exact_mp3_timing(false)` /
+  `from_bytes_channels_with(..., false)` now mean the default.
 
 ### Fixed
 

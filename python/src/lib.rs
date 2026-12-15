@@ -56,21 +56,21 @@ impl PySound {
     ///     Path to the audio file
     /// exact_mp3_timing : bool, keyword-only, default False
     ///     Trim the MP3 encoder delay and padding so timestamps match the
-    ///     original recording (same as ``mp3_timing="exact"``). Off by
-    ///     default: MP3 then keeps the legacy timing (e.g. 1105 samples late
-    ///     for LAME/ffmpeg), a known bug kept for compatibility. Ogg Vorbis is
+    ///     original recording (same as ``mp3_timing="exact"``). Ogg Vorbis is
     ///     always trimmed; other formats are unaffected.
     /// mp3_timing : str, keyword-only, default None
-    ///     ``"legacy"`` (the default), ``"exact"`` or ``"praat"``: Praat's own
-    ///     MP3 start and length, so the sound has as many samples, at the
-    ///     same times, as Praat's ``Read from file`` (values within ~2e-6).
+    ///     ``"praat"`` (the default since 0.1.19): Praat's own MP3 start and
+    ///     length, so the sound has as many samples, at the same times, as
+    ///     Praat's ``Read from file`` (values within ~2e-6). ``"exact"``: as
+    ///     ``exact_mp3_timing=True``. ``"legacy"``: the untrimmed timing of
+    ///     earlier releases (e.g. 1105 samples late for LAME/ffmpeg).
     ///     Cannot be combined with ``exact_mp3_timing=True``.
     #[staticmethod]
     #[pyo3(signature = (path, *, exact_mp3_timing = false, mp3_timing = None))]
     fn from_file(path: &str, exact_mp3_timing: bool, mp3_timing: Option<&str>) -> PyResult<Self> {
         use praatfan_core::Mp3Timing;
         let timing = match (mp3_timing, exact_mp3_timing) {
-            (None, on) => if on { Mp3Timing::Exact } else { Mp3Timing::Legacy },
+            (None, on) => if on { Mp3Timing::Exact } else { Mp3Timing::default() },
             (Some(_), true) => {
                 return Err(PyValueError::new_err(
                     "give either exact_mp3_timing or mp3_timing, not both",

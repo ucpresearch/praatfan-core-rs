@@ -30,8 +30,8 @@
 //! `end_time`), as specified in praatfan-core-clean's `docs/pipe-sound.md`.
 //!
 //! Top-level `"gapless": true|false|"praat"` chooses MP3 decoding (trim the
-//! encoder delay and padding, keep them (the default), or Praat's own start
-//! and length); other formats are unaffected.
+//! encoder delay and padding, keep them, or Praat's own start and length,
+//! the default); other formats are unaffected.
 //!
 //! The same request text can also be run against in-memory audio
 //! ([`handle_request_bytes`], [`handle_request_samples`]); the WASM bundle
@@ -68,7 +68,8 @@ pub struct PipeRequest {
     pub channel: Option<usize>,
     /// MP3 only: `true` trims the encoder delay and padding the file
     /// records, `false` keeps them, `"praat"` gives Praat's own MP3 start and
-    /// length. Absent or null: this engine's default, `false`. Other formats
+    /// length. Absent or null: this engine's default, `"praat"` (0.1.19;
+    /// `false` before). Other formats
     /// decode the same either way (Ogg Vorbis is always trimmed). Shared key
     /// with praatfan-core-clean (`docs/pipe-sound.md` §1a), whose default is
     /// `true`. Refused by [`handle_request_samples`].
@@ -1335,8 +1336,9 @@ mod tests {
         let (def, null, off, on) =
             (run(mp3, ""), run(mp3, r#", "gapless": null"#), run(mp3, r#", "gapless": false"#), run(mp3, r#", "gapless": true"#));
         assert_eq!(def, null);
-        assert_eq!(def, off);
-        assert_eq!(def["n_samples"], 40320);
+        assert_eq!(def, run(mp3, r#", "gapless": "praat""#));
+        assert_eq!(def["n_samples"], 39695);
+        assert_eq!(off["n_samples"], 40320);
         assert_eq!(on["n_samples"], 39168);
         let sound = Sound::from_file_with(
             fix(mp3), &crate::DecodeOptions::default().exact_mp3_timing(true)).unwrap();

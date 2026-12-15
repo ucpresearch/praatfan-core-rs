@@ -81,10 +81,9 @@ async function main() {
   const response = await fetch('speech.wav');
   const bytes = new Uint8Array(await response.arrayBuffer());
   const [sound] = Sound.from_bytes_channels(bytes, 'wav');  // first channel
-  // MP3: Sound.from_bytes_channels_with(bytes, 'mp3', true) trims the
-  // encoder delay; the default keeps it (known bug, kept for compatibility);
-  // Sound.from_bytes_channels_timing(bytes, 'mp3', 'praat') gives Praat's
-  // own MP3 start and length.
+  // MP3: by default Praat's own start and length (0.1.19);
+  // Sound.from_bytes_channels_timing(bytes, 'mp3', 'exact' | 'legacy')
+  // trims the encoder delay, or keeps it as releases up to 0.1.18 did.
 
   // Or from samples you already have: new Sound(Float64Array, sampleRate)
   console.log(`Duration: ${sound.duration}s`);
@@ -175,8 +174,7 @@ Sound.from_bytes_channels_with(Uint8Array bytes, ext, exactMp3Timing)
                                              // same; exactMp3Timing = true trims the MP3
                                              // encoder delay/padding (see DIVERGENCES.md §10)
 Sound.from_bytes_channels_timing(Uint8Array bytes, ext, mp3Timing)
-                                             // mp3Timing "legacy" | "exact" | "praat"
-                                             // ("praat": Praat's MP3 start and length)
+                                             // mp3Timing "praat" (default) | "exact" | "legacy"
 
 // Methods
 sound.samples()                              // Float64Array
