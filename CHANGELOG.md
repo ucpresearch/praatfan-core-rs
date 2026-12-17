@@ -3,7 +3,11 @@
 Notable changes to `praatfan-core-rs` (the crate) and `praatfan_gpl` (its
 Python bindings).
 
-## [Unreleased] (0.1.19)
+## [0.2.0] - 2026-12-17
+
+Everything prepared as 0.1.19 plus the fixes below. The version matches
+praatfan-core-clean's 0.2.0. **Two defaults change:** MP3 timing, and bands
+whose upper edge is at or below the lower one (both now as Praat).
 
 ### Added
 
@@ -39,6 +43,19 @@ Python bindings).
 
 ### Fixed
 
+- **Band energy with `f_max <= f_min`** is the energy of the whole spectrum,
+  as in Praat. A reversed band (1003..110 Hz) used to give 0, and
+  `f_min = 3000, f_max = 0` gave 3000 Hz to Nyquist: pass the Nyquist
+  frequency for that. Only `0, 0` was right before. Affects
+  `Spectrum.get_band_energy` in every binding and the pipe's `band_energy`.
+- **WAV files are read by our own reader, which follows Praat's.** Now read:
+  files shorter than their header says (the missing samples are zero, as in
+  Praat; short files of this kind failed to open, longer ones lost the
+  missing part), files of unknown length as ffmpeg or sox write to a pipe,
+  and A-law and mu-law. Checked against parselmouth 0.4.7 on mono and stereo
+  8/16/24/32-bit, 32/64-bit float, A-law and mu-law files, intact and
+  truncated: identical samples. Undamaged files that opened before decode to
+  the same values. NIST SPHERE still goes through desphere.
 - **Pitch floors below 10 Hz and intensity minimum pitch below 1 Hz** are
   now honoured, as in Praat; they were silently raised to 10 Hz / 1 Hz,
   giving a different frame grid (e.g. `pitch_ac` floor 5 Hz on a 1.6 s file:
@@ -63,7 +80,7 @@ Python bindings).
 ### Documentation
 
 - DIVERGENCES.md §11 lists the inputs Praat refuses or repairs that we
-  accept (truncated WAV, a few out-of-range settings); `gapless: true` trims
+  accept (a few out-of-range settings); `gapless: true` trims
   only what the MP3 records (LAME/Xing tag); the Python README says
   `from_file` averages channels; the WASM README lists
   `from_bytes_channels_with`.

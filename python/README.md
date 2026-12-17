@@ -92,7 +92,7 @@ hnr_cc = sound.to_harmonicity_cc(0.01, 75.0, 0.1, 1.0)
 # Loading and creating
 Sound.from_file(path)                    # WAV, FLAC, MP3, OGG, NIST SPHERE (incl. shorten)
 Sound.from_file(path, exact_mp3_timing=True)  # MP3 without the encoder delay (see below)
-Sound.from_file(path, mp3_timing="legacy")     # MP3 untrimmed, as before 0.1.19
+Sound.from_file(path, mp3_timing="legacy")     # MP3 untrimmed, as before 0.2.0
 # A multi-channel file is averaged to mono. Praat keeps the channels and
 # analyses them together, so its pitch, HNR and spectrograms of a stereo file
 # differ from those of the average.
@@ -146,7 +146,7 @@ sound.to_harmonicity_cc_referenced(dt, min_pitch, silence, ppw, *, reference_pea
 MP3 files carry the encoder's delay and end padding, and every decoder
 handles them differently. `mp3_timing` chooses:
 
-- `"praat"` (the default since 0.1.19): Praat's own MP3 start and length, so
+- `"praat"` (the default since 0.2.0): Praat's own MP3 start and length, so
   the sound has as many samples, at the same times, as Praat's
   `Read from file`. Values come from our decoder and differ from Praat's
   fixed-point ones by up to ~2e-6, so they are not bit-identical.
@@ -452,7 +452,7 @@ bundles Praat 6.1.38. Its results are verified against that version.
   title        = {Praatfan-gpl: a reimplementation in {Rust} of a number of {Praat} functions},
   year         = {2026},
   howpublished = {\url{https://github.com/ucpresearch/praatfan-core-rs}},
-  note         = {Version 0.1.18}
+  note         = {Version 0.2.0}
 }
 ```
 

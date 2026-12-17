@@ -14,7 +14,7 @@ REQUEST:
       "channel": 0,                     // optional, 0-based; required for multi-channel files
       "gapless": "praat",               // optional, MP3 only: "praat"/absent gives Praat's own
                                         //   start and length; true trims the recorded delay and
-                                        //   padding (LAME/Xing tag); false keeps them (pre-0.1.19)
+                                        //   padding (LAME/Xing tag); false keeps them (pre-0.2.0)
       "analyses": [ { "type": "...", ...params }, ... ] }
 
     All analyses run against the one file; results come back in request order.
@@ -53,7 +53,7 @@ ANALYSES (defaults shown):
           (null where the window lies outside the sound or holds no sample)
 
     band_energy
-        times[] (required), window_length 0.025, f_min 0, f_max 0 (0 = Nyquist)
+        times[] (required), window_length 0.025, f_min 0, f_max 0 (f_max <= f_min: whole spectrum, as Praat)
         → times[], values[] (Pa²·s, as Praat's "Get band energy"; null as above)
 
     spectrogram

@@ -169,8 +169,9 @@ impl Spectrum {
     /// Get band energy between two frequencies (matches Praat's Spectrum_getBandEnergy)
     ///
     /// # Arguments
-    /// * `freq_min` - Minimum frequency (Hz), 0 for start
-    /// * `freq_max` - Maximum frequency (Hz), 0 for Nyquist
+    /// * `freq_min`, `freq_max` - Band edges (Hz), cut off at 0 and Nyquist.
+    ///   If `freq_max <= freq_min` (e.g. both 0) the band is the whole
+    ///   spectrum, as in Praat.
     ///
     /// # Returns
     /// Total energy in the frequency band in Pa² s.
@@ -180,9 +181,10 @@ impl Spectrum {
             return 0.0;
         }
 
-        // Handle 0 = auto for max frequency
-        let freq_min = freq_min.max(0.0);
-        let freq_max = if freq_max <= 0.0 { self.max_frequency } else { freq_max.min(self.max_frequency) };
+        // Praat: Function_unidirectionalAutowindow, then the intersection with
+        // the domain (done per bin below).
+        let (freq_min, freq_max) =
+            if freq_min >= freq_max { (0.0, self.max_frequency) } else { (freq_min, freq_max) };
 
         // Praat uses Sampled_getIntegral which properly handles bin widths at boundaries.
         // For simplicity, we'll use a simpler approach that's still accurate:
@@ -354,6 +356,20 @@ mod tests {
         // CoG should be close to the tone frequency
         // (not exact due to spectral leakage and windowing)
         assert!((cog - freq).abs() < 200.0, "CoG = {} Hz, expected near {} Hz", cog, freq);
+    }
+
+    /// Expected values from Praat's rule (checked against parselmouth 0.4.7).
+    #[test]
+    fn test_band_energy_empty_or_reversed_band_is_whole_spectrum() {
+        let samples: Vec<f64> = (0..401).map(|i| ((i * i) % 17) as f64 / 17.0 - 0.5).collect();
+        let spectrum = Spectrum::from_sound(&Sound::from_samples(&samples, 16000.0), false);
+        let total = spectrum.get_total_energy();
+        for (a, b) in [(0.0, 0.0), (1003.0, 100.0), (500.0, 500.0), (3000.0, 0.0), (0.0, -5.0)] {
+            assert_eq!(spectrum.get_band_energy(a, b), total, "{a}..{b}");
+        }
+        for (a, b) in [(-500.0, -100.0), (-100.0, 0.0), (9000.0, 10000.0)] {
+            assert_eq!(spectrum.get_band_energy(a, b), 0.0, "{a}..{b}");
+        }
     }
 
     #[test]

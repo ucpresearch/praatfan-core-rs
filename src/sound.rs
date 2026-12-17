@@ -29,7 +29,7 @@ use crate::window::WindowShape;
 /// Ogg Vorbis and other formats that record encoder delay/padding are always
 /// decoded gaplessly, so they line up with the original recording.
 ///
-/// **MP3 follows Praat by default** (since 0.1.19): the same number of samples,
+/// **MP3 follows Praat by default** (since 0.2.0): the same number of samples,
 /// at the same times, as Praat's `Read from file`, which drops its own fixed
 /// delay rather than the encoder's. Choose another timing with
 /// [`DecodeOptions::mp3_timing`]: see [`Mp3Timing`].
@@ -41,7 +41,7 @@ pub struct DecodeOptions {
 /// How MP3 (MPEG audio) is lined up in time. Other formats are unaffected.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Mp3Timing {
-    /// Untrimmed, as in all releases before 0.1.19: the encoder delay and
+    /// Untrimmed, as in all releases before 0.2.0: the encoder delay and
     /// padding stay in (the audio starts e.g. 1105 samples late). The default
     /// until 0.1.18.
     Legacy,
@@ -52,7 +52,7 @@ pub enum Mp3Timing {
     /// Praat's own MP3 start and length (Praat 6.1.38, libmad): the same
     /// number of samples at the same times as `Read from file`. Sample values
     /// come from our decoder (within ~2e-6 of Praat's fixed-point ones). The
-    /// default since 0.1.19. A stream whose frames cannot be laid out (e.g.
+    /// default since 0.2.0. A stream whose frames cannot be laid out (e.g.
     /// free-format bitrate) falls back to [`Mp3Timing::Legacy`].
     #[default]
     Praat,
@@ -154,7 +154,12 @@ impl Sound {
     pub fn from_file_with<P: AsRef<Path>>(path: P, opts: &DecodeOptions) -> Result<Self> {
         let path = path.as_ref();
 
-        // Try symphonia first (supports more formats)
+        // WAV: our own reader, which repairs damaged files as Praat does.
+        if let Ok(channels) = Self::from_file_praat_wav(path) {
+            return Ok(Self::average_channels(channels));
+        }
+
+        // Symphonia for the other formats
         if let Ok(sound) = Self::from_file_symphonia(path, opts) {
             return Ok(sound);
         }
@@ -207,7 +212,12 @@ impl Sound {
     pub fn from_file_channels_with<P: AsRef<Path>>(path: P, opts: &DecodeOptions) -> Result<Vec<Self>> {
         let path = path.as_ref();
 
-        // Try symphonia first
+        // WAV: our own reader, which repairs damaged files as Praat does.
+        if let Ok(sounds) = Self::from_file_praat_wav(path) {
+            return Ok(sounds);
+        }
+
+        // Symphonia for the other formats
         if let Ok(sounds) = Self::from_file_symphonia_channels(path, opts) {
             return Ok(sounds);
         }
@@ -231,6 +241,35 @@ impl Sound {
             Some(e) => Err(e),
             None => Self::from_file_symphonia_channels(path, opts),
         }
+    }
+
+    /// Per-channel Sounds from a WAV file; an error if it is anything else.
+    #[cfg(feature = "file-io")]
+    fn from_file_praat_wav(path: &Path) -> Result<Vec<Self>> {
+        Self::praat_wav_channels(&mut std::io::BufReader::new(File::open(path)?))
+    }
+
+    #[cfg(feature = "decode")]
+    fn praat_wav_channels<R: std::io::Read + std::io::Seek>(reader: &mut R) -> Result<Vec<Self>> {
+        let (rate, channels) = crate::wav::read(reader)?
+            .ok_or_else(|| PraatError::Analysis("not a WAV file".to_string()))?;
+        Ok(channels.into_iter().map(|samples| Self::from_samples_owned(samples, rate)).collect())
+    }
+
+    /// Mono mixdown: the mean of the channels.
+    #[cfg(feature = "file-io")]
+    fn average_channels(mut channels: Vec<Self>) -> Self {
+        let n = channels.len() as f64;
+        let mut mono = channels.remove(0);
+        if !channels.is_empty() {
+            for (i, sample) in mono.samples.iter_mut().enumerate() {
+                for channel in &channels {
+                    *sample += channel.samples[i];
+                }
+                *sample /= n;
+            }
+        }
+        mono
     }
 
     #[cfg(feature = "file-io")]
@@ -582,8 +621,8 @@ impl Sound {
 
     /// Decode an in-memory audio file, keeping channels separate.
     ///
-    /// Same decoder chain as [`Sound::from_file_channels`] (symphonia, then
-    /// hound for WAV, then desphere for NIST SPHERE), without touching the
+    /// Same decoder chain as [`Sound::from_file_channels`] (our WAV reader,
+    /// then symphonia, then hound for WAV, then desphere for NIST SPHERE), without touching the
     /// filesystem. `extension` (e.g. `"flac"`) is only a format hint.
     #[cfg(feature = "decode")]
     pub fn from_bytes_channels(bytes: &[u8], extension: Option<&str>) -> Result<Vec<Self>> {
@@ -608,6 +647,9 @@ impl Sound {
             let cursor = std::io::Cursor::new(bytes.to_vec());
             Ok(MediaSourceStream::new(Box::new(cursor), Default::default()))
         };
+        if let Ok(sounds) = Self::praat_wav_channels(&mut std::io::Cursor::new(bytes)) {
+            return Ok(sounds);
+        }
         let symphonia_err = match Self::symphonia_channels(&open, &make_hint, opts) {
             Ok(sounds) => return Ok(sounds),
             Err(e) => e,

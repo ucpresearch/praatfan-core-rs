@@ -70,7 +70,7 @@ impl Sound {
     /// @param extension - Format hint such as "wav" or "flac" (may be empty)
     /// @returns Array of Sound, one per channel
     ///
-    /// MP3 follows Praat's own start and length (since 0.1.19); see
+    /// MP3 follows Praat's own start and length (since 0.2.0); see
     /// `from_bytes_channels_timing` for the other timings.
     #[cfg(feature = "decode")]
     pub fn from_bytes_channels(bytes: &[u8], extension: &str) -> Result<js_sys::Array, JsError> {
@@ -81,7 +81,7 @@ impl Sound {
     ///
     /// @param exact_mp3_timing - Trim the MP3 encoder delay and padding so
     ///   timestamps match the original recording. With `false`, the
-    ///   `from_bytes_channels` default (Praat's MP3 timing since 0.1.19).
+    ///   `from_bytes_channels` default (Praat's MP3 timing since 0.2.0).
     ///   Ogg Vorbis is always trimmed.
     #[cfg(feature = "decode")]
     pub fn from_bytes_channels_with(

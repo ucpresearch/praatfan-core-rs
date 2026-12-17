@@ -64,6 +64,8 @@ pub mod spectrogram;
 pub mod speech_reference;
 #[cfg(feature = "decode")]
 mod praat_mp3;
+#[cfg(feature = "decode")]
+mod wav;
 
 #[cfg(feature = "pipe-core")]
 pub mod pipe;

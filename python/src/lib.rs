@@ -59,7 +59,7 @@ impl PySound {
     ///     original recording (same as ``mp3_timing="exact"``). Ogg Vorbis is
     ///     always trimmed; other formats are unaffected.
     /// mp3_timing : str, keyword-only, default None
-    ///     ``"praat"`` (the default since 0.1.19): Praat's own MP3 start and
+    ///     ``"praat"`` (the default since 0.2.0): Praat's own MP3 start and
     ///     length, so the sound has as many samples, at the same times, as
     ///     Praat's ``Read from file`` (values within ~2e-6). ``"exact"``: as
     ///     ``exact_mp3_timing=True``. ``"legacy"``: the untrimmed timing of

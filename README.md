@@ -79,7 +79,7 @@ The wheels are `abi3` (built against the stable ABI), so one wheel per platform
 covers **Python 3.9 and newer** — pick by platform, not by interpreter version:
 
 ```bash
-V=0.1.18
+V=0.2.0
 BASE=https://github.com/ucpresearch/praatfan-core-rs/releases/download/v$V
 
 # Linux x86_64
@@ -171,7 +171,7 @@ For `spectrogram`, only the response shape is shared. The clean engine is a
 plain STFT, so its grid and values differ by design. For `sound`, both
 engines return the same samples, except for MP3 by default: the clean engine
 trims the encoder delay, and this one follows Praat's own start and length
-(0.1.19; it kept the delay before). Set the top-level `"gapless"` to `true`
+(0.2.0; it kept the delay before). Set the top-level `"gapless"` to `true`
 (trim), `false` (keep) or `"praat"` to get the same MP3 timing from both.
 
 ### Build from Source
@@ -390,7 +390,7 @@ Omitted parameters take Praat's command defaults; unknown types or parameter
 keys are hard errors. Besides the usual settings, the pipe accepts Praat's
 fractional `max_num_formants` (any multiple of 0.5), `subtract_mean` for
 `intensity`, and `max_candidates` / `very_accurate` for `pitch_ac` /
-`pitch_cc` (0.1.19; shared with praatfan-core-clean). Multi-channel files require an explicit 0-based
+`pitch_cc` (0.2.0; shared with praatfan-core-clean). Multi-channel files require an explicit 0-based
 `"channel"` field. See `praatfan-gpl-pipe --help` for all parameters and
 defaults.
 
@@ -553,7 +553,7 @@ bundles Praat 6.1.38. Its results are verified against that version.
   title        = {Praatfan-gpl: a reimplementation in {Rust} of a number of {Praat} functions},
   year         = {2026},
   howpublished = {\url{https://github.com/ucpresearch/praatfan-core-rs}},
-  note         = {Version 0.1.18}
+  note         = {Version 0.2.0}
 }
 ```
 

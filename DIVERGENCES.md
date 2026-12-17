@@ -31,8 +31,8 @@ Last reviewed: 2026-11-02 (§8 re-measured with the `system-libm` feature);
 | 7 | Pipe `spectrogram`: too-short sound, `max_frequency <= 0` | errors | empty result / Nyquist (pipe only) | same as ours (shared spec) | **Yes** — interface choice, values unaffected |
 | 8 | Residual gaps found by `scripts/parity_sweep.py` | — | numerical floors (mostly math-library last bits; see `system-libm`) + too-short sounds return empty objects | n/a | documented, see §8 |
 | 9 | Resampling sounds too long for wasm32 memory (browser WASM only, ~2^26+ samples) | whole-sound FFT low-pass | browser WASM: low-pass in overlapping chunks, < 1 16-bit LSB from Praat; native and V8 bundle: whole-sound like Praat | n/a | **Yes** — only where the whole-sound filter cannot run (see §9) |
-| 10 | MP3 start and length | drops a fixed 625 samples; counts the header frame; needs 8 bytes after a frame | same start and length by default (0.1.19); values within 1.6e-6 (different decoder); legacy and exact timings on request | n/a | **Yes** (timing); values differ slightly (see §10) |
-| 11 | Pipe/library edge inputs (truncated WAV, a few out-of-range settings) | errors or warns | accepts (see §11) | n/a | documented, see §11 |
+| 10 | MP3 start and length | drops a fixed 625 samples; counts the header frame; needs 8 bytes after a frame | same start and length by default (0.2.0); values within 1.6e-6 (different decoder); legacy and exact timings on request | n/a | **Yes** (timing); values differ slightly (see §10) |
+| 11 | Pipe/library edge inputs (sox-piped or empty WAV, a few out-of-range settings) | errors or warns | accepts (see §11) | n/a | documented, see §11 |
 
 ---
 
@@ -363,7 +363,7 @@ speech and on harmonics + white noise 37 dB down, under one 16-bit LSB).
 Native builds and the embedded-V8 bundle always use the whole-sound filter
 (user decision, 2026-11-18).
 
-## 10. MP3 timing (0.1.17; Praat's own timing by default since 0.1.19)
+## 10. MP3 timing (0.1.17; Praat's own timing by default since 0.2.0)
 
 An MP3 stream starts with the encoder's delay and ends with padding: an
 ffmpeg/LAME encode of a 39168-sample recording at 24 kHz decodes to 40320
@@ -371,7 +371,7 @@ samples, the speech 1105 samples (46 ms) late. Praat does not trim them
 either, but drops its own fixed delay instead, so its sound has a different
 start and length from any other decoder's.
 
-**Default since 0.1.19: Praat's own timing** (`Mp3Timing::Praat`; pipe
+**Default since 0.2.0: Praat's own timing** (`Mp3Timing::Praat`; pipe
 `"gapless": "praat"` or absent; user decision, 2026-12-15). Praat 6.1.38
 decodes with libmad (`external/mp3/mp3.cpp`): it drops a fixed 625 samples
 (its decoder delay 529 + encoder delay 96), counts every frame including a
@@ -397,15 +397,18 @@ Other timings:
 
 Ogg Vorbis, which Praat cannot read, is always trimmed.
 
-## 11. Inputs Praat refuses or repairs (0.1.19)
+## 11. Inputs Praat refuses or repairs (0.2.0)
 
 A few inputs give a result here where Praat errors or warns. None changes a
 result Praat also produces:
 
-- **Truncated WAV** (header claims more data than the file holds): Praat
-  pads the missing samples with zeros, to the header's length, and warns
-  ("File too small… Missing samples were set to zero"). We return only the
-  samples present, without a warning.
+- **Truncated WAV** (header claims more data than the file holds): the
+  missing samples are zero, as in Praat (since 0.2.0), but without Praat's
+  warning. Exception: a data size of 0x7FFFF000 or more that the file does not
+  hold means "unknown length" (sox writes that to a pipe) and the sound ends
+  with the file; Praat would add up to a billion zero samples.
+- **WAV with an empty data chunk**: Praat refuses ("contains 0 samples"); we
+  return an empty sound.
 - **Pipe `intensity` with `time_step < 0`**: Praat refuses ("Time step should
   be zero (= automatic) or positive"); we treat it as automatic. (For pitch
   and formants a negative time step means automatic in Praat too.)
@@ -418,7 +421,7 @@ result Praat also produces:
 - **Pipe `spectrogram` with a `frequency_step` wider than the frequency
   range**: Praat errors; we return `ok` with `n_freqs: 0` and `freqs: []`.
 - **Pipe `spectral_moments` / `band_energy` at a time whose window lies
-  outside the sound, or holds no sample**: null for that time (0.1.19; it used
+  outside the sound, or holds no sample**: null for that time (0.2.0; it used
   to fall back to the whole sound's spectrum, or fail the request).
 - **Sounds shorter than an analysis window** return empty objects (§8);
   Praat errors.

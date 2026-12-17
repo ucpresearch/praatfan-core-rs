@@ -1,6 +1,6 @@
 //! Gapless decoding: Ogg Vorbis always lines up with the source WAV; MP3 does
 //! with `DecodeOptions::exact_mp3_timing`, follows Praat's own timing by
-//! default (0.1.19), and keeps the untrimmed timing with `Mp3Timing::Legacy`.
+//! default (0.2.0), and keeps the untrimmed timing with `Mp3Timing::Legacy`.
 //!
 //! `one_two_three_four_five_lame.mp3` is an ffmpeg/LAME encode (128 kb/s) of
 //! `one_two_three_four_five.wav`. Without gapless decoding the MP3 comes out

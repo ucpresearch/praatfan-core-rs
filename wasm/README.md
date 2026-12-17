@@ -81,7 +81,7 @@ async function main() {
   const response = await fetch('speech.wav');
   const bytes = new Uint8Array(await response.arrayBuffer());
   const [sound] = Sound.from_bytes_channels(bytes, 'wav');  // first channel
-  // MP3: by default Praat's own start and length (0.1.19);
+  // MP3: by default Praat's own start and length (0.2.0);
   // Sound.from_bytes_channels_timing(bytes, 'mp3', 'exact' | 'legacy')
   // trims the encoder delay, or keeps it as releases up to 0.1.18 did.
 
@@ -346,7 +346,7 @@ bundles Praat 6.1.38. Its results are verified against that version.
   title        = {Praatfan-gpl: a reimplementation in {Rust} of a number of {Praat} functions},
   year         = {2026},
   howpublished = {\url{https://github.com/ucpresearch/praatfan-core-rs}},
-  note         = {Version 0.1.18}
+  note         = {Version 0.2.0}
 }
 ```
 

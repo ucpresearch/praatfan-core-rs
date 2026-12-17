@@ -68,7 +68,7 @@ pub struct PipeRequest {
     pub channel: Option<usize>,
     /// MP3 only: `true` trims the encoder delay and padding the file
     /// records, `false` keeps them, `"praat"` gives Praat's own MP3 start and
-    /// length. Absent or null: this engine's default, `"praat"` (0.1.19;
+    /// length. Absent or null: this engine's default, `"praat"` (0.2.0;
     /// `false` before). Other formats
     /// decode the same either way (Ogg Vorbis is always trimmed). Shared key
     /// with praatfan-core-clean (`docs/pipe-sound.md` §1a), whose default is
@@ -194,7 +194,7 @@ struct BandEnergyParams {
     window_length: f64,
     #[serde(default)]
     f_min: f64,
-    /// 0 = up to Nyquist.
+    /// `f_max <= f_min` (e.g. both 0) = the whole spectrum, as Praat.
     #[serde(default)]
     f_max: f64,
 }
