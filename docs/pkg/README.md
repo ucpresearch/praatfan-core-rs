@@ -81,8 +81,9 @@ async function main() {
   const response = await fetch('speech.wav');
   const bytes = new Uint8Array(await response.arrayBuffer());
   const [sound] = Sound.from_bytes_channels(bytes, 'wav');  // first channel
-  // MP3: Sound.from_bytes_channels_with(bytes, 'mp3', true) trims the
-  // encoder delay; the default keeps it (known bug, kept for Praat parity).
+  // MP3: by default Praat's own start and length (0.2.0);
+  // Sound.from_bytes_channels_timing(bytes, 'mp3', 'exact' | 'legacy')
+  // trims the encoder delay, or keeps it as releases up to 0.1.18 did.
 
   // Or from samples you already have: new Sound(Float64Array, sampleRate)
   console.log(`Duration: ${sound.duration}s`);
@@ -169,6 +170,11 @@ sound.end_time         // number
 new Sound(Float64Array samples, sampleRate)
 Sound.from_bytes_channels(Uint8Array bytes, ext)  // Array of Sound, one per channel
                                              // (our decoders, file's own rate; ext is a hint, may be "")
+Sound.from_bytes_channels_with(Uint8Array bytes, ext, exactMp3Timing)
+                                             // same; exactMp3Timing = true trims the MP3
+                                             // encoder delay/padding (see DIVERGENCES.md §10)
+Sound.from_bytes_channels_timing(Uint8Array bytes, ext, mp3Timing)
+                                             // mp3Timing "praat" (default) | "exact" | "legacy"
 
 // Methods
 sound.samples()                              // Float64Array
@@ -340,7 +346,7 @@ bundles Praat 6.1.38. Its results are verified against that version.
   title        = {Praatfan-gpl: a reimplementation in {Rust} of a number of {Praat} functions},
   year         = {2026},
   howpublished = {\url{https://github.com/ucpresearch/praatfan-core-rs}},
-  note         = {Version 0.1.17}
+  note         = {Version 0.2.0}
 }
 ```
 

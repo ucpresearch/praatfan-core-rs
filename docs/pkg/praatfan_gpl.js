@@ -699,8 +699,8 @@ export class Sound {
      * @param extension - Format hint such as "wav" or "flac" (may be empty)
      * @returns Array of Sound, one per channel
      *
-     * MP3 keeps the legacy (encoder-delayed) timing; see
-     * `from_bytes_channels_with` for exact MP3 timestamps.
+     * MP3 follows Praat's own start and length (since 0.2.0); see
+     * `from_bytes_channels_timing` for the other timings.
      * @param {Uint8Array | number[]} bytes
      * @param {string} extension
      * @returns {Array<any>}
@@ -724,13 +724,46 @@ export class Sound {
         return takeFromExternrefTable0(ret[0]);
     }
     /**
+     * `from_bytes_channels` with a choice of MP3 timing.
+     *
+     * @param mp3_timing - "praat" (as `from_bytes_channels`): Praat's own
+     *   MP3 start and length, so the sound has as many samples, at the same
+     *   times, as Praat's `Read from file` (values within ~2e-6); "exact"
+     *   (as `from_bytes_channels_with(..., true)`); or "legacy", the
+     *   untrimmed timing of earlier releases.
+     * @param {Uint8Array | number[]} bytes
+     * @param {string} extension
+     * @param {string} mp3_timing
+     * @returns {Array<any>}
+     */
+    static from_bytes_channels_timing(bytes, extension, mp3_timing) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(extension, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passStringToWasm0(mp3_timing, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.sound_from_bytes_channels_timing(ptr0, len0, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return takeFromExternrefTable0(ret[0]);
+    }
+    /**
      * `from_bytes_channels` with decode options.
      *
      * @param exact_mp3_timing - Trim the MP3 encoder delay and padding so
-     *   timestamps match the original recording. With `false` (the
-     *   `from_bytes_channels` default) MP3 keeps the legacy timing, e.g.
-     *   1105 samples late for LAME/ffmpeg: a known bug kept for Praat
-     *   compatibility. Ogg Vorbis is always trimmed.
+     *   timestamps match the original recording. With `false`, the
+     *   `from_bytes_channels` default (Praat's MP3 timing since 0.2.0).
+     *   Ogg Vorbis is always trimmed.
      * @param {Uint8Array | number[]} bytes
      * @param {string} extension
      * @param {boolean} exact_mp3_timing

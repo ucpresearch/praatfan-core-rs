@@ -224,18 +224,27 @@ export class Sound {
      * @param extension - Format hint such as "wav" or "flac" (may be empty)
      * @returns Array of Sound, one per channel
      *
-     * MP3 keeps the legacy (encoder-delayed) timing; see
-     * `from_bytes_channels_with` for exact MP3 timestamps.
+     * MP3 follows Praat's own start and length (since 0.2.0); see
+     * `from_bytes_channels_timing` for the other timings.
      */
     static from_bytes_channels(bytes: Uint8Array | number[], extension: string): Array<any>;
+    /**
+     * `from_bytes_channels` with a choice of MP3 timing.
+     *
+     * @param mp3_timing - "praat" (as `from_bytes_channels`): Praat's own
+     *   MP3 start and length, so the sound has as many samples, at the same
+     *   times, as Praat's `Read from file` (values within ~2e-6); "exact"
+     *   (as `from_bytes_channels_with(..., true)`); or "legacy", the
+     *   untrimmed timing of earlier releases.
+     */
+    static from_bytes_channels_timing(bytes: Uint8Array | number[], extension: string, mp3_timing: string): Array<any>;
     /**
      * `from_bytes_channels` with decode options.
      *
      * @param exact_mp3_timing - Trim the MP3 encoder delay and padding so
-     *   timestamps match the original recording. With `false` (the
-     *   `from_bytes_channels` default) MP3 keeps the legacy timing, e.g.
-     *   1105 samples late for LAME/ffmpeg: a known bug kept for Praat
-     *   compatibility. Ogg Vorbis is always trimmed.
+     *   timestamps match the original recording. With `false`, the
+     *   `from_bytes_channels` default (Praat's MP3 timing since 0.2.0).
+     *   Ogg Vorbis is always trimmed.
      */
     static from_bytes_channels_with(bytes: Uint8Array | number[], extension: string, exact_mp3_timing: boolean): Array<any>;
     /**
@@ -524,6 +533,7 @@ export interface InitOutput {
     readonly sound_duration: (a: number) => number;
     readonly sound_end_time: (a: number) => number;
     readonly sound_from_bytes_channels: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly sound_from_bytes_channels_timing: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly sound_from_bytes_channels_with: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly sound_get_value_at_time: (a: number, b: number) => [number, number];
     readonly sound_new: (a: any, b: number) => number;
